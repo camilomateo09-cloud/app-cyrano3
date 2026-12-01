@@ -208,6 +208,8 @@
 
         <section id="entriesPanel" class="panel">
           <h2 class="sr-only">Ingresos registrados</h2>
+          <!-- v3: lo registrado hoy por el usuario, aunque salga y vuelva a entrar. -->
+          <p id="entriesDay" class="panel-help">Lo que registraste hoy. Al día siguiente la lista empieza en cero.</p>
           <!-- P07 / FH 11: confirmar como acción principal, separada de la impresión. -->
           <div id="confirmBox" class="confirm-box hidden">
             <p><span class="pending-badge">Pendiente de confirmar</span> <strong id="confirmBoxCount">0</strong> producto(s) todavía no están en la base.</p>
@@ -310,6 +312,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261130-v3d"></script>
+    <script src="/app.js?v=20261130-v3e"></script>
   </body>
 </html>

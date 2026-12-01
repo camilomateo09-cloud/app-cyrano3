@@ -1090,9 +1090,13 @@ def get_entries(
         # Construimos las condiciones de forma acumulativa para poder combinar filtros.
         conditions: list[str] = []
         params: list[Any] = []
-        # P21: siempre los de la sesión de la cabecera (no la que mande el cliente).
-        conditions.append("i.session_id = ?")
-        params.append(sesion_actual()["session_id"])
+        # v3: lo registrado HOY (hora de Ecuador) por el usuario de la sesión, en cualquiera de sus
+        # sesiones: si sale y vuelve a entrar sigue viéndolo; al día siguiente la lista empieza en cero.
+        # El usuario sale de la sesión de la cabecera (P21), nunca de lo que mande el cliente.
+        conditions.append("COALESCE(NULLIF(i.usuario_nombre, ''), s.usuario_nombre, '') = ?")
+        params.append(sesion_actual()["usuario"])
+        conditions.append("substr(i.created_at, 1, 10) = ?")
+        params.append(ahora_ec().date().isoformat())
         if filter_no_barcode:
             conditions.append("(i.codigo_barra IS NULL OR i.codigo_barra = '')")
         if lote:

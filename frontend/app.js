@@ -1697,8 +1697,10 @@ async function loadEntries() {
     return;
   }
 
-  // v3: «Registrados» ya no tiene filtros: muestra todo lo de esta sesión.
+  // v3: «Registrados» ya no tiene filtros: muestra lo que este usuario registró hoy (en cualquier sesión).
   const query = new URLSearchParams({ session_id: state.sessionId });
+  const dia = document.getElementById("entriesDay");
+  if (dia) dia.textContent = `Lo que registraste hoy, ${new Date().toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" })}. Al día siguiente la lista empieza en cero.`;
   // Sin conexión se sigue mostrando lo último que se cargó, más los pendientes.
   let persistedEntries = state.entries.filter((entry) => !isPendingEntry(entry));
   try {

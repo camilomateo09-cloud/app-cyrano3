@@ -103,3 +103,33 @@ def test_base_anterior_se_actualiza_sin_perder_datos(monkeypatch, tmp_path):
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         conn.close()
+
+
+def _ingreso(sid: str, rid: int, lote: str):
+    from datetime import date, timedelta
+    r = client.post("/api/entries", json={"producto_id": 32, "cantidad_ingresada": 1, "lote": lote, "estado_qc": "aprobado",
+                                          "fecha_caducidad": (date.today() + timedelta(days=200)).isoformat(),
+                                          "session_id": sid, "recepcion_id": rid})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def test_registrados_muestra_lo_del_dia_del_usuario_aunque_vuelva_a_entrar():
+    from backend._cliente_pruebas import entrar_json
+    jose1 = client.post("/api/login", json=entrar_json("Jose")).json()["session_id"]
+    rid = client.post("/api/recepciones", json={"session_id": jose1, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "501"}).json()["id"]
+    hoy = _ingreso(jose1, rid, "L-HOY")
+    ayer = _ingreso(jose1, rid, "L-AYER")
+    conn = get_connection()
+    conn.execute("UPDATE ingresos SET created_at = '2020-01-01T10:00:00-05:00' WHERE id = ?", (ayer,))
+    conn.commit()
+    conn.close()
+    janet = client.post("/api/login", json=entrar_json("Janet")).json()["session_id"]
+    rid_j = client.post("/api/recepciones", json={"session_id": janet, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "502"}).json()["id"]
+    _ingreso(janet, rid_j, "L-JANET")
+
+    jose2 = client.post("/api/login", json=entrar_json("Jose")).json()["session_id"]  # sale y vuelve a entrar
+    lotes = [e["lote"] for e in client.get("/api/entries", params={"session_id": jose2}).json()]
+    assert lotes == ["L-HOY"]  # lo de hoy de Jose; ni lo de ayer ni lo de Janet
+    assert client.get("/api/entries", params={"session_id": jose2}).json()[0]["id"] == hoy
+    assert [e["lote"] for e in client.get("/api/entries", params={"session_id": janet}).json()] == ["L-JANET"]
