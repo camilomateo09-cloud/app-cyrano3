@@ -867,7 +867,7 @@ button:disabled {
   color: #5c3f00;
   font-weight: bold;
 }
-.no-reception #scannerPanel > :not(h2):not(.need-reception),
+.no-reception #scannerPanel > :not(h2):not(.need-reception):not(#receptionCard),
 .no-reception #providerPanel > :not(h2):not(.need-reception) { display: none !important; }
 
 
@@ -1361,3 +1361,14 @@ tr.is-por-enviar td { background: #f3f6ff; }
   cursor: not-allowed;
   pointer-events: none;
 }
+
+/* v3: la recepción va dentro de «Recibir», como un recuadro del panel */
+#scannerPanel > .reception-card {
+  box-shadow: none;
+  background: #f7f9ff;
+  border: 1px solid #dfe6f5;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+#scannerPanel > .reception-card.is-open { border: 2px solid #1e7b34; background: #f4fbf5; }
+.no-reception #scannerPanel .need-reception { font-weight: normal; font-size: 0.9rem; margin: 0; }

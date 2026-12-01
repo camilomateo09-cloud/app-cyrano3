@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261130-v3b" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-v3c" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -63,43 +63,6 @@
       </section>
 
       <section id="mainSection" class="hidden">
-        <!-- P02: la recepción (entrega del proveedor) es la unidad de trabajo. -->
-        <section id="receptionCard" class="card reception-card">
-          <div id="receptionNew">
-            <h2>Nueva recepción</h2>
-            <p class="required-note">Los campos con * son obligatorios.</p>
-            <label for="recProveedor">Proveedor *</label>
-            <input id="recProveedor" type="text" list="recProveedores" autocomplete="off" aria-required="true"
-                   placeholder="Escribe para buscar el proveedor" />
-            <datalist id="recProveedores"></datalist>
-            <!-- v3: solo el número de reporte (ya no factura ni guía). -->
-            <label for="recDocNumero">Número de reporte *</label>
-            <input id="recDocNumero" type="text" placeholder="Número de reporte" autocomplete="off" aria-required="true" />
-            <label for="recLlegada">Hora de recepción *</label>
-            <input id="recLlegada" type="time" aria-required="true" />
-            <button id="openReceptionButton" type="button">Abrir recepción</button>
-          </div>
-
-          <!-- P04: recepción abierta en una barra corta. -->
-          <div id="receptionOpen" class="hidden">
-            <div class="reception-line">
-              <span class="reception-tag">Abierta</span>
-              <strong id="recProveedorText" class="reception-provider"></strong>
-            </div>
-            <div class="reception-meta">
-              <span id="recDocText"></span>
-              <span>Recepción <b id="recLlegadaText">--:--</b></span>
-              <span>Descarga <b id="recInicioText">--:--</b></span>
-              <span class="hidden">Fin <b id="recFinText">--:--</b></span>
-            </div>
-            <div class="reception-actions">
-              <button id="startUnloadButton" type="button" class="btn-outline">Empezar descarga</button>
-              <button id="closeReceptionButton" type="button" class="btn-outline">Cerrar recepción</button>
-            </div>
-            <span id="recCounts" class="sr-only"></span>
-          </div>
-        </section>
-
         <!-- P04: dos pestañas en una fila; agregar y confirmar están en la misma pantalla. -->
         <nav class="tabs" aria-label="Secciones">
           <button class="tab active" data-target="scannerPanel">Recibir</button>
@@ -109,7 +72,49 @@
         </nav>
 
         <section id="scannerPanel" class="panel active">
-          <p class="need-reception">Primero abre una recepción (arriba): proveedor, número de reporte y hora de recepción. Al tocar «Abrir recepción» se activa todo lo demás.</p>
+          <!-- v3: la recepción va dentro de «Recibir», debajo de las pestañas. P02: la recepción (entrega del proveedor) es la unidad de trabajo. -->
+          <section id="receptionCard" class="card reception-card">
+            <div id="receptionNew">
+              <h2>Nueva recepción</h2>
+              <p class="required-note">Los campos con * son obligatorios.</p>
+              <label for="recProveedor">Proveedor *</label>
+              <input id="recProveedor" type="text" list="recProveedores" autocomplete="off" aria-required="true"
+                     placeholder="Escribe para buscar el proveedor" />
+              <datalist id="recProveedores"></datalist>
+              <!-- v3: como antes, pero el documento es siempre el reporte (ya no factura ni guía). -->
+              <label for="recDocNumero">Documento *</label>
+              <div class="doc-row">
+                <select id="recDocTipo" aria-label="Tipo de documento">
+                  <option value="reporte">Reporte</option>
+                </select>
+                <input id="recDocNumero" type="text" placeholder="Número" autocomplete="off" aria-required="true" />
+              </div>
+              <label for="recLlegada">Hora de recepción *</label>
+              <input id="recLlegada" type="time" aria-required="true" />
+              <button id="openReceptionButton" type="button">Abrir recepción</button>
+            </div>
+
+            <!-- P04: recepción abierta en una barra corta. -->
+            <div id="receptionOpen" class="hidden">
+              <div class="reception-line">
+                <span class="reception-tag">Abierta</span>
+                <strong id="recProveedorText" class="reception-provider"></strong>
+              </div>
+              <div class="reception-meta">
+                <span id="recDocText"></span>
+                <span>Recepción <b id="recLlegadaText">--:--</b></span>
+                <span>Descarga <b id="recInicioText">--:--</b></span>
+                <span class="hidden">Fin <b id="recFinText">--:--</b></span>
+              </div>
+              <div class="reception-actions">
+                <button id="startUnloadButton" type="button" class="btn-outline">Empezar descarga</button>
+                <button id="closeReceptionButton" type="button" class="btn-outline">Cerrar recepción</button>
+              </div>
+              <span id="recCounts" class="sr-only"></span>
+            </div>
+          </section>
+
+          <p class="need-reception">Al tocar «Abrir recepción» se activan el escaneo y la pestaña «Etiquetas».</p>
           <!-- P04 / U9: un solo campo para escanear o buscar por nombre (antes dos formularios). -->
           <div class="scan-row">
             <label for="barcodeInput" class="sr-only">Código de barras o nombre del producto</label>
@@ -316,6 +321,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261130-v3b"></script>
+    <script src="/app.js?v=20261130-v3c"></script>
   </body>
 </html>

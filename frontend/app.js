@@ -68,6 +68,7 @@ const elements = {
   receptionOpen: document.getElementById("receptionOpen"),
   recProveedor: document.getElementById("recProveedor"),
   recProveedores: document.getElementById("recProveedores"),
+  recDocTipo: document.getElementById("recDocTipo"),
   recDocNumero: document.getElementById("recDocNumero"),
   recLlegada: document.getElementById("recLlegada"),
   openReceptionButton: document.getElementById("openReceptionButton"),
@@ -995,9 +996,9 @@ function docLabel(tipo) {
   return { guia: "Guía de remisión", factura: "Factura" }[tipo] || "Reporte";
 }
 
-// v3: sin recepción abierta solo se usa «Recibir» (con el formulario de la recepción);
-// «Registrados» y «Etiquetas» se activan al tocar «Abrir recepción». «Administración» sigue disponible.
-const TABS_CON_RECEPCION = ["entriesPanel", "labelsPanel"];
+// v3: la recepción se abre en «Recibir». Sin recepción abierta, «Etiquetas» espera; «Registrados»
+// (con la descarga del Excel) y «Administración» se pueden usar en cualquier momento.
+const TABS_CON_RECEPCION = ["labelsPanel"];
 function lockTabsWithoutReception(sinRecepcion) {
   document.querySelectorAll(".tab").forEach((tab) => {
     const bloquear = sinRecepcion && TABS_CON_RECEPCION.includes(tab.dataset.target);
@@ -1604,6 +1605,7 @@ function renderProductCard(container, product, isBarcode) {
 async function saveEntry(type) {
   if (!state.reception) {
     notify("Primero abre una recepción: proveedor, número de reporte y hora de recepción.", "error");
+    showTab("scannerPanel");
     scrollBelowStatus(elements.receptionCard);
     return;
   }
