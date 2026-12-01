@@ -232,6 +232,16 @@ class SesionPayload(BaseModel):
     session_id: str | None = None  # ya no se usa: la sesión viene en la cabecera
 
 
+class HojaEtiqueta(BaseModel):
+    entry_id: int
+    cantidad: int = Field(default=1, ge=1, le=50)
+
+
+class HojaEtiquetasPayload(BaseModel):
+    """v3: etiquetas impresas en una hoja A4 (impresora común); se marcan como impresas."""
+    entries: list[HojaEtiqueta] = Field(min_length=1, max_length=100)
+
+
 class PrintLabelPayload(BaseModel):
     entry_id: int
     # P13: una etiqueta por bulto; tope de 50 por vez para no vaciar el rollo por error.
@@ -1229,6 +1239,45 @@ def print_config() -> dict[str, Any]:
     return printer_info()
 
 
+def _ingreso_para_etiqueta(conn: Any, entry_id: int, admin: bool) -> Any:
+    """v3: se etiqueta un ingreso vigente, no rechazado, propio (o cualquiera si es administrador)
+    y que todavía no tenga sus etiquetas impresas."""
+    entry = conn.execute("SELECT * FROM ingresos WHERE id = ?", (entry_id,)).fetchone()
+    if not entry:
+        raise HTTPException(status_code=404, detail="Ingreso no encontrado")
+    if entry["estado_registro"] == "anulado":
+        raise HTTPException(status_code=422, detail="El ingreso está anulado: no se imprime su etiqueta")
+    if entry["estado_qc"] == "rechazado":
+        raise HTTPException(status_code=422, detail="El lote está rechazado: no entra a la bodega y no lleva etiqueta")
+    if not admin and (entry["usuario_nombre"] or "") != sesion_actual()["usuario"]:
+        raise HTTPException(status_code=403, detail="Solo quien registró el producto (o un administrador) imprime su etiqueta")
+    if entry["etiqueta_impresa_at"]:
+        raise HTTPException(status_code=409, detail=(
+            f"Las etiquetas de este producto ya se imprimieron ({entry['etiqueta_impresa_at'][11:16]}, "
+            f"{entry['etiqueta_impresa_por']}). Cada producto se imprime una sola vez."))
+    return entry
+
+
+def _auditar_etiqueta(conn: Any, entry: Any, cantidad: int, medio: str) -> None:
+    auditar(conn, "ingreso", entry["id"], "etiquetas", {"producto": entry["nombre_producto"], "lote": entry["lote"],
+                                                        "cantidad": cantidad, "medio": medio})
+
+
+def _marcar_etiqueta(conn: Any, entry: Any, cantidad: int, medio: str, con_auditoria: bool = True) -> dict[str, Any]:
+    marca = {"etiqueta_impresa_at": ahora_iso(), "etiqueta_impresa_por": sesion_actual()["usuario"],
+             "etiqueta_medio": medio, "etiqueta_cantidad": cantidad}
+    cur = conn.execute(
+        "UPDATE ingresos SET etiqueta_impresa_at = ?, etiqueta_impresa_por = ?, etiqueta_medio = ?, etiqueta_cantidad = ? "
+        "WHERE id = ? AND etiqueta_impresa_at IS NULL",
+        (marca["etiqueta_impresa_at"], marca["etiqueta_impresa_por"], medio, cantidad, entry["id"]),
+    )
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=409, detail="Las etiquetas de este producto ya se imprimieron. Cada producto se imprime una sola vez.")
+    if con_auditoria:
+        _auditar_etiqueta(conn, entry, cantidad, medio)
+    return marca
+
+
 @app.post("/api/print/label")
 def print_label(payload: PrintLabelPayload) -> dict[str, Any]:
     """Genera el ZPL de un ingreso y lo imprime en la Zebra.
@@ -1241,16 +1290,9 @@ def print_label(payload: PrintLabelPayload) -> dict[str, Any]:
         raise HTTPException(status_code=403, detail="El modo prueba de etiquetas es solo para el administrador.")
     conn = get_connection()
     try:
-        entry = conn.execute("SELECT * FROM ingresos WHERE id = ?", (payload.entry_id,)).fetchone()
+        entry = _ingreso_para_etiqueta(conn, payload.entry_id, admin)
     finally:
         conn.close()
-
-    if not entry:
-        raise HTTPException(status_code=404, detail="Ingreso no encontrado")
-    if entry["estado_registro"] == "anulado":
-        raise HTTPException(status_code=422, detail="El ingreso está anulado: no se imprime su etiqueta")
-    if entry["estado_qc"] == "rechazado":
-        raise HTTPException(status_code=422, detail="El lote está rechazado: no entra a la bodega y no lleva etiqueta")
 
     cantidad = payload.cantidad
     zpl = build_label_zpl(
@@ -1263,25 +1305,69 @@ def print_label(payload: PrintLabelPayload) -> dict[str, Any]:
     )
     info = printer_info()
 
-    if payload.test_mode:
+    if payload.test_mode:  # solo muestra el ZPL: no imprime ni marca nada
         return {"test_mode": True, "cantidad": cantidad, "printer": info, "zpl": zpl}
 
+    # v3: se aparta el producto antes de enviar (así dos toques a la vez no imprimen dos veces);
+    # si la impresora no responde, se libera para poder intentar de nuevo.
+    conn = get_connection()
+    try:
+        marca = _marcar_etiqueta(conn, entry, cantidad, "zebra", con_auditoria=False)
+        conn.commit()
+    finally:
+        conn.close()
     try:
         send_zpl(zpl)
     except OSError as error:
+        conn = get_connection()
+        try:
+            conn.execute(
+                "UPDATE ingresos SET etiqueta_impresa_at = NULL, etiqueta_impresa_por = NULL, etiqueta_medio = NULL, "
+                "etiqueta_cantidad = NULL WHERE id = ? AND etiqueta_impresa_at = ?", (entry["id"], marca["etiqueta_impresa_at"]))
+            conn.commit()
+        finally:
+            conn.close()
         detalle = "No se pudo conectar con la impresora. Revisa que esté encendida y conectada a la red; si sigue igual, avisa al supervisor."
         if admin:
             detalle += f" (Impresora {info['ip']}:{info['port']}: {error})"
         raise HTTPException(status_code=502, detail=detalle)
+    conn = get_connection()
+    try:
+        _auditar_etiqueta(conn, entry, cantidad, "zebra")  # solo cuando la impresora la recibió
+        conn.commit()
+    finally:
+        conn.close()
 
     respuesta: dict[str, Any] = {
         "test_mode": False,
         "cantidad": cantidad,
         "message": f"Se enviaron {cantidad} etiqueta(s) a la impresora.",
+        **marca,
     }
     if admin:
         respuesta["printer"] = info
     return respuesta
+
+
+@app.post("/api/etiquetas/hoja")
+def etiquetas_en_hoja(payload: HojaEtiquetasPayload) -> dict[str, Any]:
+    """v3: el operador imprimió la hoja A4 y confirmó que salió bien: esos productos quedan impresos."""
+    admin = _es_admin()
+    marcados: list[dict[str, Any]] = []
+    omitidos: list[dict[str, Any]] = []
+    conn = get_connection()
+    try:
+        for item in payload.entries:
+            try:
+                entry = _ingreso_para_etiqueta(conn, item.entry_id, admin)
+                marcados.append({"entry_id": item.entry_id, **_marcar_etiqueta(conn, entry, item.cantidad, "hoja")})
+            except HTTPException as error:
+                omitidos.append({"entry_id": item.entry_id, "motivo": error.detail})
+        conn.commit()
+    finally:
+        conn.close()
+    return {"marcados": marcados, "omitidos": omitidos,
+            "message": f"{len(marcados)} producto(s) quedan con etiqueta impresa."}
 
 
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

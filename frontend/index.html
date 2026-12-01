@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261130-v3d" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-v3f" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -112,7 +112,7 @@
             </div>
           </section>
 
-          <p class="need-reception">Al tocar «Abrir recepción» se activan el escaneo y la pestaña «Etiquetas».</p>
+          <p class="need-reception">Al tocar «Abrir recepción» se activa el escaneo de productos.</p>
           <!-- P04 / U9: un solo campo para escanear o buscar por nombre (antes dos formularios). -->
           <div class="scan-row">
             <label for="barcodeInput" class="sr-only">Código de barras o nombre del producto</label>
@@ -255,12 +255,13 @@
         <!-- P13: la impresión de etiquetas va en su propia pestaña; el operador no ve IP ni ZPL. -->
         <section id="labelsPanel" class="panel">
           <h2 class="panel-title">Etiquetas</h2>
-          <p class="panel-help">Imprime en la Zebra una etiqueta por bulto. Solo aparecen los productos ya confirmados de esta sesión.</p>
+          <!-- v3: los productos que registraste hoy, con o sin código de barras, a cualquier hora. -->
+          <p class="panel-help">Aquí aparecen los productos que registraste hoy, con o sin código de barras. Una etiqueta por bulto. Cada producto se imprime <strong>una sola vez</strong>: después queda como «Ya se imprimió».</p>
           <ul id="labelsList" class="labels-list"></ul>
           <div id="zplPreview" class="result-card hidden"></div>
           <div class="tools-box labels-a4">
-            <h3>Hoja A4 para productos sin código de barras</h3>
-            <p class="panel-help">Para pegar en los bultos que llegan sin código de barras del proveedor.</p>
+            <h3>Hoja A4 (impresora común)</h3>
+            <p class="panel-help">Mientras no esté la Zebra: imprime en una hoja las etiquetas de los productos que faltan, con la cantidad de cada uno. Al terminar, la app pregunta si salieron bien y los marca como impresos.</p>
             <div class="entry-actions">
               <button id="previewLabelsButton" type="button" class="secondary">Ver hoja</button>
               <button id="printLabelsButton" type="button">Imprimir hoja A4</button>
@@ -312,6 +313,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261130-v3e"></script>
+    <script src="/app.js?v=20261130-v3f"></script>
   </body>
 </html>

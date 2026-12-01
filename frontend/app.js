@@ -966,9 +966,9 @@ function docLabel(tipo) {
   return { guia: "Guía de remisión", factura: "Factura" }[tipo] || "Reporte";
 }
 
-// v3: la recepción se abre en «Recibir». Sin recepción abierta, «Etiquetas» espera; «Registrados»
-// (con la descarga del Excel) y «Administración» se pueden usar en cualquier momento.
-const TABS_CON_RECEPCION = ["labelsPanel"];
+// v3: la recepción se abre en «Recibir» y solo el escaneo la necesita. «Registrados» (con el Excel),
+// «Etiquetas» y «Administración» se pueden usar a cualquier hora del día.
+const TABS_CON_RECEPCION = [];
 function lockTabsWithoutReception(sinRecepcion) {
   document.querySelectorAll(".tab").forEach((tab) => {
     const bloquear = sinRecepcion && TABS_CON_RECEPCION.includes(tab.dataset.target);
@@ -1998,71 +1998,90 @@ function updateActionBar() {
   elements.confirmBarButton.textContent = `Confirmar ${pend} ingreso(s)`;
 }
 
-function buildLabelMarkup() {
-  // P13: solo confirmados y vigentes (no se etiqueta algo que todavía no está registrado).
-  const noBarcodeEntries = labelableEntries().filter((entry) => !entry.codigo_barra);
-  if (!noBarcodeEntries.length) {
-    return "";
-  }
+// v3: hoja A4 con las etiquetas de los productos que faltan, con la cantidad escrita en cada uno.
+function pendingLabelEntries() {
+  return labelableEntries().filter((entry) => !entry.etiqueta_impresa_at);
+}
 
-  return noBarcodeEntries.map((entry) => {
-    const copies = suggestedLabels(entry);
-    const items = [];
+function labelCopies(entry) {
+  const value = Number(document.getElementById(`labelQty-${entry.id}`)?.value);
+  return Number.isInteger(value) && value >= 1 && value <= 50 ? value : suggestedLabels(entry);
+}
+
+function buildLabelMarkup(entries) {
+  return entries.map((entry) => {
+    const copies = labelCopies(entry);
     const codeValue = entry.codigo_barra || entry.codigo_cyrano || "CYRANO";
-    for (let index = 0; index < copies; index += 1) {
-      items.push(`
+    const cuarentena = (entry.estado_qc || "").toLowerCase() === "cuarentena" ? '<p class="label-warn">EN CUARENTENA · NO USAR</p>' : "";
+    return Array.from({ length: copies }, () => `
         <div class="label-card">
           <h3>${escapeHtml(entry.nombre_producto)}</h3>
-          <p>${escapeHtml(entry.codigo_cyrano)}</p>
-          <p>Etiquetas: ${copies}</p>
+          <p>${escapeHtml(entry.codigo_cyrano)} · Lote ${escapeHtml(entry.lote || "—")} · Vence ${escapeHtml(entry.fecha_caducidad || "—")}</p>
+          ${cuarentena}
           <svg class="barcode" data-code="${escapeHtml(codeValue)}"></svg>
-        </div>
-      `);
-    }
-    return items.join("");
+        </div>`).join("");
   }).join("");
 }
 
 function renderPreview() {
-  const labels = buildLabelMarkup();
-  if (!labels) {
-    notify("No hay productos confirmados sin código de barras para la hoja A4.", "warn");
-    elements.labelPreviewContainer.classList.add("hidden");
-    elements.labelPreviewContainer.innerHTML = "";
+  const entries = pendingLabelEntries();
+  if (!entries.length) {
+    notify("No hay productos con etiquetas por imprimir.", "warn");
+    closePreview();
     return;
   }
-
   elements.labelPreviewContainer.classList.remove("hidden");
   elements.closePreviewButton.classList.remove("hidden");
-  elements.labelPreviewContainer.innerHTML = `
-    <div class="preview-sheet">
-      ${labels}
-    </div>
-  `;
-
+  elements.labelPreviewContainer.innerHTML = `<div class="preview-sheet">${buildLabelMarkup(entries)}</div>`;
   window.setTimeout(() => {
-    document.querySelectorAll(".barcode").forEach((el) => {
+    elements.labelPreviewContainer.querySelectorAll(".barcode").forEach((el) => {
       const code = el.getAttribute("data-code");
-      if (code) {
-        JsBarcode(el, code, { format: "CODE128", displayValue: true });
-      }
+      if (code) JsBarcode(el, code, { format: "CODE128", displayValue: true });
     });
   }, 50);
 }
 
-function openPrintView() {
-  const labels = buildLabelMarkup();
-  if (!labels) {
-    notify("No hay productos confirmados sin código de barras para la hoja A4.", "warn");
+async function openPrintView() {
+  const entries = pendingLabelEntries();
+  if (!entries.length) {
+    notify("No hay productos con etiquetas por imprimir.", "warn");
     return;
   }
-
+  const labels = buildLabelMarkup(entries);
   const printWindow = window.open("", "_blank", "width=900,height=700");
-  if (!printWindow) return;
-  printWindow.document.write(`<!DOCTYPE html><html><head><style>body{font-family:Arial;padding:20px}.label-card{border:1px solid #000;padding:10px;margin:10px;display:inline-block;width:220px;text-align:center}.barcode{width:180px;height:60px}</style><script src="${location.origin}/vendor/JsBarcode.all.min.js"></script></head><body><div class="label-page">${labels}</div><script>setTimeout(()=>{document.querySelectorAll('.barcode').forEach((el)=>{JsBarcode(el, el.getAttribute('data-code'), {format:'CODE128', displayValue:true});});}, 100);</script></body></html>`);
+  if (!printWindow) {
+    notify("El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes e intenta de nuevo.", "error");
+    return;
+  }
+  printWindow.document.write(`<!DOCTYPE html><html><head><title>Etiquetas</title><style>body{font-family:Arial;padding:20px}.label-card{border:1px solid #000;padding:10px;margin:10px;display:inline-block;width:220px;text-align:center;vertical-align:top}.label-card h3{font-size:14px;margin:0 0 4px}.label-card p{font-size:11px;margin:2px 0}.label-warn{font-weight:bold}.barcode{width:180px;height:60px}</style><script src="${location.origin}/vendor/JsBarcode.all.min.js"></script></head><body><div class="label-page">${labels}</div><script>setTimeout(()=>{document.querySelectorAll('.barcode').forEach((el)=>{JsBarcode(el, el.getAttribute('data-code'), {format:'CODE128', displayValue:true});});window.print();}, 150);</script></body></html>`);
   printWindow.document.close();
   printWindow.focus();
-  printWindow.print();
+  // Después de imprimir (o cancelar), se pregunta si salió bien: solo entonces quedan como impresos.
+  const total = entries.reduce((sum, entry) => sum + labelCopies(entry), 0);
+  const choice = await askDialog({
+    title: "¿Salieron bien las etiquetas?",
+    text: `${total} etiqueta(s) de ${entries.length} producto(s). Si las imprimiste y salieron bien, esos productos quedan como «Ya se imprimió» y no se pueden volver a imprimir.`,
+    actions: [
+      { label: "Sí, salieron bien", value: "ok" },
+      { label: "No / no imprimí", value: "cancel", variant: "link" },
+    ],
+  });
+  if (choice !== "ok") return;
+  try {
+    const response = await apiFetch("/api/etiquetas/hoja", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ entries: entries.map((entry) => ({ entry_id: entry.id, cantidad: labelCopies(entry) })) }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "No se pudo guardar que se imprimieron.");
+    const omitidos = (data.omitidos || []).length;
+    notify(`${data.message}${omitidos ? ` ${omitidos} no se marcaron (${data.omitidos[0].motivo}).` : ""}`, omitidos ? "warn" : "ok", { persist: Boolean(omitidos) });
+    closePreview();
+    await loadEntries();
+  } catch (error) {
+    notify(error.message, "error");
+  }
 }
 
 async function bulkSave() {
@@ -2333,31 +2352,55 @@ function suggestedLabels(entry) {
   return Math.min(50, Math.max(1, Math.ceil(Number(entry.cantidad_ingresada) || 1)));
 }
 
+function labelStamp(entry) {
+  const medio = entry.etiqueta_medio === "zebra" ? "en la Zebra" : "en hoja A4";
+  const n = entry.etiqueta_cantidad ? `${entry.etiqueta_cantidad} etiqueta(s) ` : "";
+  return `Ya se imprimió: ${n}${medio}, ${hhmm(entry.etiqueta_impresa_at)} · ${entry.etiqueta_impresa_por || ""}`;
+}
+
 function renderLabels() {
   const list = elements.labelsList;
   if (!list) return;
-  const entries = labelableEntries();
-  if (!entries.length) {
-    list.innerHTML = '<li class="labels-empty">Todavía no hay productos confirmados en esta sesión. Confírmalos en «Registrados» y aquí aparecen para imprimir su etiqueta.</li>';
+  // v3: lo registrado hoy (confirmado), con o sin código de barras; lo que falta arriba y lo impreso abajo.
+  const confirmados = labelableEntries();
+  const porImprimir = confirmados.filter((entry) => !entry.etiqueta_impresa_at);
+  const impresos = confirmados.filter((entry) => entry.etiqueta_impresa_at);
+  const sinConfirmar = state.entries.filter((entry) => isPendingEntry(entry));
+  if (!confirmados.length && !sinConfirmar.length) {
+    list.innerHTML = '<li class="labels-empty">Todavía no registraste productos hoy. Cuando guardes y confirmes un producto en «Recibir», aparece aquí para imprimir su etiqueta.</li>';
     return;
   }
-  list.innerHTML = entries.map((entry) => {
-    const id = escapeHtml(entry.id);
-    const sinBarra = entry.codigo_barra ? "" : '<span class="label-nobar">Sin código de barras</span>';
-    return `
-      <li class="label-item">
+  const info = (entry) => `
         <div class="label-info">
           <strong>${escapeHtml(formatProducto(entry.codigo_cyrano, entry.nombre_producto))}</strong>
           <span>Lote ${escapeHtml(entry.lote || "—")} · vence ${escapeHtml(entry.fecha_caducidad || "—")} · ${fmtNum(entry.cantidad_ingresada)} ${escapeHtml(pluralUnit(entry.unidad_llega, entry.cantidad_ingresada))}</span>
-          ${sinBarra}
-        </div>
+          ${entry.codigo_barra ? "" : '<span class="label-nobar">Sin código de barras</span>'}
+          ${(entry.estado_qc || "").toLowerCase() === "cuarentena" ? '<span class="label-nobar">En cuarentena: la etiqueta lo dice</span>' : ""}
+        </div>`;
+  list.innerHTML = [
+    ...porImprimir.map((entry) => {
+      const id = escapeHtml(entry.id);
+      return `
+      <li class="label-item">
+        ${info(entry)}
         <div class="label-actions">
           <label for="labelQty-${id}">Etiquetas</label>
           <input id="labelQty-${id}" type="number" inputmode="numeric" min="1" max="50" step="1" value="${suggestedLabels(entry)}" />
           <button type="button" class="print-button" data-print="${id}">${ICONS.print} Imprimir</button>
         </div>
       </li>`;
-  }).join("");
+    }),
+    ...sinConfirmar.map((entry) => `
+      <li class="label-item label-wait">
+        ${info(entry)}
+        <p class="label-note">Sin confirmar: confírmalo en «Recibir» y aquí se activa «Imprimir».</p>
+      </li>`),
+    ...impresos.map((entry) => `
+      <li class="label-item label-done">
+        ${info(entry)}
+        <p class="label-note label-ok">${ICONS.ok} ${escapeHtml(labelStamp(entry))}</p>
+      </li>`),
+  ].join("");
   list.querySelectorAll("[data-print]").forEach((button) => {
     button.addEventListener("click", () => {
       const input = document.getElementById(`labelQty-${button.dataset.print}`);
@@ -2393,9 +2436,11 @@ async function printLabel(entryId, qtyInput, button) {
       } else {
         elements.zplPreview.classList.add("hidden");
         notify(data.message || "Etiquetas enviadas a la impresora.", "ok");
+        await loadEntries(); // v3: el producto pasa a «Ya se imprimió»
       }
     } catch (error) {
       notify(error.message, "error", { persist: true });
+      if (/ya se imprimieron/.test(error.message)) await loadEntries();
     }
   });
 }

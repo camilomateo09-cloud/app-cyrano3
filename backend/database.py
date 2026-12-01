@@ -146,6 +146,7 @@ def init_db() -> dict[str, Any]:
     ensure_anulacion_y_auditoria(cursor)
     ensure_cuarentena_y_rechazo(cursor)
     ensure_sin_conexion(cursor)
+    ensure_etiquetas(cursor)
     ensure_documento_reporte(conn)
     cursor = conn.cursor()
 
@@ -348,6 +349,19 @@ def ensure_sin_conexion(cursor: sqlite3.Cursor) -> None:
         columnas = {row[1] for row in cursor.execute(f"PRAGMA table_info({tabla})").fetchall()}
         if "sin_conexion" not in columnas:
             cursor.execute(f"ALTER TABLE {tabla} ADD COLUMN sin_conexion INTEGER NOT NULL DEFAULT 0")
+
+
+def ensure_etiquetas(cursor: sqlite3.Cursor) -> None:
+    """v3: cada producto se etiqueta una sola vez; queda cuándo, quién, cómo y cuántas."""
+    columns = {row[1] for row in cursor.execute("PRAGMA table_info(ingresos)").fetchall()}
+    for nombre, definicion in {
+        "etiqueta_impresa_at": "TEXT",
+        "etiqueta_impresa_por": "TEXT",
+        "etiqueta_medio": "TEXT",       # 'zebra' o 'hoja' (hoja A4 en una impresora común)
+        "etiqueta_cantidad": "INTEGER",
+    }.items():
+        if nombre not in columns:
+            cursor.execute(f"ALTER TABLE ingresos ADD COLUMN {nombre} {definicion}")
 
 
 def ensure_cuarentena_y_rechazo(cursor: sqlite3.Cursor) -> None:

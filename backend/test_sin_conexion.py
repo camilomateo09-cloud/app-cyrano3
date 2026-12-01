@@ -135,4 +135,5 @@ def test_el_excel_marca_lo_registrado_sin_conexion():
     rec = [c.value for c in wb["Recepciones"][1]], [c.value for c in wb["Recepciones"][2]]
     assert rec[0][-1].startswith("¿Registrada sin conexión?") and rec[1][-1] == "Sí"
     prod = [c.value for c in wb["Productos"][1]], [c.value for c in wb["Productos"][2]]
-    assert prod[0][-1].startswith("¿Confirmado sin conexión?") and prod[1][-1] == "Sí"
+    assert prod[0][-2].startswith("¿Confirmado sin conexión?") and prod[1][-2] == "Sí"
+    assert prod[0][-1] == "Etiquetas impresas" and not prod[1][-1]  # v3: todavía sin etiqueta

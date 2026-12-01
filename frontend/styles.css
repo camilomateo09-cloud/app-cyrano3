@@ -1372,3 +1372,11 @@ tr.is-por-enviar td { background: #f3f6ff; }
 }
 #scannerPanel > .reception-card.is-open { border: 2px solid #1e7b34; background: #f4fbf5; }
 .no-reception #scannerPanel .need-reception { font-weight: normal; font-size: 0.9rem; margin: 0; }
+
+/* v3: etiquetas impresas una sola vez */
+.label-item.label-done { background: #f4fbf5; border-color: #9fcaa8; }
+.label-item.label-wait { background: #f7f8fb; border-style: dashed; }
+.label-note { margin: 0; font-size: 0.875rem; color: #4a5368; }
+.label-note.label-ok { color: #1e6b31; font-weight: 700; display: flex; gap: 0.375rem; align-items: center; }
+.label-note.label-ok svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
+.preview-sheet .label-warn { font-weight: 700; color: #8a1c1c; margin: 2px 0; }

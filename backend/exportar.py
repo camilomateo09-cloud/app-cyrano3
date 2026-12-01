@@ -26,6 +26,14 @@ DESTINOS = {"aprobado": "Inventario", "cuarentena": "Retenido (cuarentena)", "re
 
 
 
+
+def _etiquetas(ing: dict[str, Any]) -> str:
+    """v3: cuándo, quién, cómo y cuántas etiquetas se imprimieron (vacío = todavía no)."""
+    if not ing.get("etiqueta_impresa_at"):
+        return ""
+    medio = "Zebra" if ing.get("etiqueta_medio") == "zebra" else "Hoja A4"
+    return f'{str(ing["etiqueta_impresa_at"])[:16].replace("T", " ")} · {ing.get("etiqueta_impresa_por") or ""} · {medio} · {ing.get("etiqueta_cantidad") or ""}'
+
 def _doc(tipo: str | None) -> str:
     """v3: las recepciones nuevas llevan número de reporte; las anteriores, factura o guía."""
     return {"reporte": "Reporte", "guia": "Guía", "factura": "Factura"}.get(tipo or "", tipo or "")
@@ -95,7 +103,7 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
         ("Lote", 14), ("Caducidad", 11), ("Calidad", 11), ("Hora de registro", 11), ("Operador", 12),
         ("Estado del registro", 11), ("Motivo de anulación", 30), ("Anulado por", 12), ("Anulado (hora)", 16),
         ("Destino", 22), ("Motivo de calidad", 30), ("Cuarentena resuelta por", 14), ("Resuelta (hora)", 16), ("Motivo de la resolución", 30),
-        ("¿Confirmado sin conexión? (P15)", 13),
+        ("¿Confirmado sin conexión? (P15)", 13), ("Etiquetas impresas", 30),
     ])
     for r, ing in enumerate(ingresos, start=2):
         registro = _local(ing["created_at"])
@@ -113,6 +121,7 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
             DESTINOS.get(ing["estado_qc"], ""), ing.get("motivo_qc") or "", ing.get("qc_resuelto_por") or "",
             _local(ing.get("qc_resuelto_at")), ing.get("qc_resolucion") or "",
             "Sí" if ing.get("sin_conexion") else "No",
+            _etiquetas(ing),
         ]
         for c, v in enumerate(valores, start=1):
             wp.cell(row=r, column=c, value=v)
@@ -121,7 +130,7 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
         wp.cell(row=r, column=22).number_format = "yyyy-mm-dd hh:mm"
         wp.cell(row=r, column=26).number_format = "yyyy-mm-dd hh:mm"
         if (ing.get("estado_registro") or "vigente") == "anulado":
-            for c in range(1, 29):
+            for c in range(1, 30):
                 wp.cell(row=r, column=c).font = Font(color="8A8A8A", strike=True)
     n_ing = len(ingresos) + 1
 
@@ -173,6 +182,7 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
         ("Estado del registro", "vigente o anulado. Un ingreso confirmado no se borra: se anula con motivo, usuario y hora, y queda en la hoja tachado."),
         ("Sin conexión (P15)", "«Sí» = se registró en el EDA52 sin red y se envió al volver la conexión. Las horas son las del equipo (validadas: no futuras, no más de 24 h, en orden); la auditoría guarda además la hora en que llegó al servidor."),
         ("Calidad y Destino", "aprobado → Inventario; cuarentena → Retenido (no disponible hasta liberarlo); rechazado → No ingresa. Cuarentena y rechazo llevan motivo. Una cuarentena se resuelve después (liberar o rechazar) con quién, cuándo y por qué; la calidad final queda en la columna Calidad."),
+        ("Etiquetas impresas", "Cuándo, quién, cómo (Zebra u hoja A4) y cuántas etiquetas se imprimieron. Cada producto se imprime una sola vez; vacío = todavía no."),
         ("Código SAP", "Código del artículo en SAP (MovCompras), de la tabla de equivalencias código Cyrano – código SAP (P23). Vacío = equivalencia por confirmar con Cyrano."),
     ]
     for i, (a, b) in enumerate(leyenda, start=1):
