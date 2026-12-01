@@ -1408,3 +1408,11 @@ tr.is-por-enviar td { background: #f3f6ff; }
 .zl-bars { top: 40.89%; }
 .zl-bars .zl-barcode { display: inline-block; vertical-align: top; }
 .zl-aviso { top: 84.98%; height: 13.79%; background: #000; color: #fff; font-weight: 700; font-size: 4.68cqw; display: flex; align-items: center; justify-content: center; }
+
+/* v3: controles de calidad según el producto */
+.qc-controles { margin-top: 0.75rem; padding: 0.75rem; border: 1px solid #c9d6f0; border-radius: 12px; background: #f6f9ff; }
+.qc-controles-titulo { margin: 0 0 0.25rem; font-weight: 700; color: #14213d; }
+.qc-controles .panel-help { margin: 0 0 0.25rem; }
+.qc-controles .checkbox-row.hidden { display: none; }
+#scannerTempBox { margin-top: 0.5rem; display: grid; gap: 0.25rem; }
+#scannerTempBox.hidden { display: none; }

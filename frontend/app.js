@@ -459,6 +459,54 @@ function newLineId() {
 // los genéricos; el resto del flujo (semáforo, bloqueo, guardado) no cambiaría.
 const QC_ESTADO_CONFIRMABLE = "aprobado";
 
+// ---------- v3 · Controles de calidad según la familia del producto ----------
+// La familia son las letras del código Cyrano (LAC041 → LAC). La tabla viene del servidor
+// (insumos/controles_calidad.csv) y queda guardada en el equipo para usarla sin conexión.
+const QC_PUNTOS = { empaque: "EmpaqueOk", sin_humedad: "SinHumedad", temperatura: "TemperaturaOk",
+  aspecto_olor: "AspectoOlorOk", documentacion: "DocProveedorOk" };
+const QC_NOMBRES = { empaque: "Empaque OK", sin_humedad: "Sin humedad", temperatura: "Temperatura OK",
+  aspecto_olor: "Aspecto / olor OK", documentacion: "Documentación proveedor OK" };
+state.controles = (() => {
+  try { return JSON.parse(localStorage.getItem("cyrano.controles") || "null"); } catch (error) { return null; }
+})();
+
+async function loadControles() {
+  try {
+    const response = await apiFetch("/api/calidad/controles");
+    if (!response.ok) return;
+    state.controles = await response.json();
+    try { localStorage.setItem("cyrano.controles", JSON.stringify(state.controles)); } catch (error) { /* sin espacio */ }
+  } catch (error) { /* sin red: se usa la tabla guardada */ }
+}
+
+function controlesDe(codigo) {
+  const familia = (String(codigo || "").match(/^[A-Za-z]+/) || [""])[0].toUpperCase();
+  const t = state.controles;
+  if (!t) return { familia, grupo: "", puntos: Object.keys(QC_PUNTOS) }; // sin tabla: se muestran todos
+  const datos = t.familias?.[familia] || t.defecto || { grupo: "", puntos: [] };
+  return { familia, grupo: datos.grupo || "", puntos: datos.puntos || [] };
+}
+
+// Muestra solo los controles que aplican al producto; los demás se ocultan y se desmarcan.
+function applyQcControls(product) {
+  const box = document.getElementById("qcControles");
+  if (!box) return;
+  clearInvalid(box.querySelector(".qc-checks"));
+  clearInvalid(qcEl("scanner", "TempRecepcion"));
+  if (!product) { box.classList.add("hidden"); return; }
+  const c = controlesDe(product.codigo_cyrano);
+  box.classList.toggle("hidden", c.puntos.length === 0);
+  document.getElementById("qcControlesTitulo").textContent = `Controles de este producto${c.grupo ? ` · ${c.grupo}` : ""}`;
+  box.querySelectorAll("[data-punto]").forEach((row) => {
+    const aplica = c.puntos.includes(row.dataset.punto);
+    row.classList.toggle("hidden", !aplica);
+    if (!aplica) row.querySelector("input").checked = false;
+  });
+  const conTemp = c.puntos.includes("temperatura");
+  document.getElementById("scannerTempBox").classList.toggle("hidden", !conTemp);
+  if (!conTemp) qcEl("scanner", "TempRecepcion").value = "";
+}
+
 function qcEl(prefix, name) {
   return document.getElementById(prefix + name);
 }
@@ -557,7 +605,7 @@ const AYUDAS = {
   scannerCaducidad: "La fecha de vencimiento de la etiqueta. Si solo trae mes y año, pon el último día de ese mes.",
   scannerMotivoQc: "Por qué no se aprueba. Elige un motivo de arriba o escríbelo.",
   scannerResponsableQc: "Ya está tu nombre. Cámbialo si revisó otra persona.",
-  scannerTempRecepcion: "Solo si el producto se recibe frío o congelado.",
+  scannerTempRecepcion: "Mide la temperatura del producto al recibirlo. Este producto la lleva por ser frío o congelado.",
 };
 
 function showFieldHelp(input) {
@@ -1240,6 +1288,7 @@ async function enterApp({ restored = false } = {}) {
     await loadEntries();
     await loadPrinterConfig().catch(() => {});
     loadLabelFormat(); // v3: tamaño de la etiqueta de la Zebra para la vista previa
+    loadControles(); // v3: controles de calidad por familia de producto
     if (state.isAdmin && connection.online) {
       await loadAdminSummary().catch(() => {});
     }
@@ -1317,6 +1366,7 @@ async function searchByBarcode() {
 
   if (!products.length) {
     state.selectedProduct = null;
+    applyQcControls(null);
     elements.scannerActions.classList.add("hidden");
     notify(digitoValido === false
       ? `El código ${barcode} se leyó mal (el último dígito no cuadra). Vuelve a escanear.`
@@ -1335,6 +1385,7 @@ async function searchByBarcode() {
   state.selectedProduct = product;
   // FH 5: la cantidad ya no se llena sola con «1»; FH 18: formulario limpio con cada producto.
   resetProductForm();
+  applyQcControls(product);
   setQtyUnit("scanner", product);
   updateConversion("scanner");
   renderProductCard(elements.scannerResult, product, true);
@@ -1408,6 +1459,7 @@ function renderNotFound(barcode, digitoValido = null) {
 function selectProduct(product) {
   state.selectedProduct = product;
   resetProductForm();
+  applyQcControls(product);
   setQtyUnit("scanner", product);
   updateConversion("scanner");
   renderProductCard(elements.scannerResult, product, true);
@@ -1627,8 +1679,20 @@ async function saveEntry(type) {
     markInvalid(qcEl(type, "TempRecepcion"), `«Temperatura OK» está marcada pero la lectura es ${fmtNum(temp)} °C (aceptado: ${REGLAS.tempOkMin} a ${REGLAS.tempOkMax} °C).`);
     return;
   }
-  // Los 5 puntos del checklist son opcionales (no aplican a todos los productos);
-  // solo el estado es obligatorio. Decisión de Mateo, 10-nov.
+  // v3: los controles que aplican a la familia del producto son obligatorios (decisión de Mateo, 01-dic):
+  // la temperatura, en cualquier estado; los puntos, para aprobar.
+  const controles = controlesDe(state.selectedProduct.codigo_cyrano);
+  if (controles.puntos.includes("temperatura") && temp === null) {
+    markInvalid(qcEl(type, "TempRecepcion"), "Este producto lleva temperatura: escribe la temperatura de recepción en °C.");
+    return;
+  }
+  if (qc.estado_qc === QC_ESTADO_CONFIRMABLE) {
+    const faltan = controles.puntos.filter((p) => !qcEl(type, QC_PUNTOS[p]).checked).map((p) => QC_NOMBRES[p]);
+    if (faltan.length) {
+      markInvalid(document.querySelector("#qcControles .qc-checks"), `Para aprobar, marca: ${faltan.join(", ")}. Si algo no está bien, deja el lote en cuarentena o recházalo.`);
+      return;
+    }
+  }
 
   const editing = state.editingId;
   const pendingEntry = {
@@ -1682,6 +1746,7 @@ async function saveEntry(type) {
   document.querySelector(".qc-details")?.removeAttribute("open");
   elements.barcodeInput.value = "";
   state.selectedProduct = null;
+  applyQcControls(null);
   await loadEntries();
   updateActionBar();
   focusScanner();
@@ -1857,6 +1922,7 @@ function editPending(entryId) {
   qcEl("scanner", "TemperaturaOk").checked = Boolean(entry.temperatura_ok);
   qcEl("scanner", "AspectoOlorOk").checked = Boolean(entry.aspecto_olor_ok);
   qcEl("scanner", "DocProveedorOk").checked = Boolean(entry.documentacion_proveedor_ok);
+  applyQcControls(product);
   updateSemaforo("scanner");
   updateConversion("scanner");
   updateCaducidadHint();
@@ -1875,6 +1941,7 @@ function exitEdit({ silent = false } = {}) {
     elements.scannerResult.classList.add("hidden");
     elements.scannerActions.classList.add("hidden");
     state.selectedProduct = null;
+    applyQcControls(null);
   }
   updateActionBar();
 }
@@ -2471,6 +2538,7 @@ function resetToLogin() {
   document.body.classList.remove("no-reception");
   state.user = null;
   state.selectedProduct = null;
+  applyQcControls(null);
   state.entries = [];
   state.isAdmin = false;
   state.sessionId = null;
@@ -2593,6 +2661,9 @@ function attachEvents() {
   [elements.scannerLote, elements.scannerCaducidad].forEach((f) => f.addEventListener("input", () => f.classList.remove("from-code")));
   elements.scannerCaducidad.addEventListener("change", updateCaducidadHint);
   // v3: el número de reporte solo acepta números (se quita lo demás al escribir o pegar).
+  // v3: al marcar un control o escribir la temperatura se quita el aviso rojo.
+  document.querySelectorAll("#qcControles [data-punto] input").forEach((input) =>
+    input.addEventListener("change", () => clearInvalid(document.querySelector("#qcControles .qc-checks"))));
   elements.recDocNumero.addEventListener("input", () => {
     const limpio = elements.recDocNumero.value.replace(/\D+/g, "");
     if (limpio !== elements.recDocNumero.value) elements.recDocNumero.value = limpio;

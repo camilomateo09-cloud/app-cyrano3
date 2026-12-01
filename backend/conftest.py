@@ -21,3 +21,9 @@ with _csv.open("w", encoding="utf-8", newline="") as handle:
 
 os.environ.setdefault("CYRANO_DB_PATH", str(_carpeta / "pruebas.db"))
 os.environ["CYRANO_USUARIOS_CSV"] = str(_csv)
+
+# v3: las pruebas de siempre no dependen de la tabla de controles por familia (ningún punto
+# obligatorio); test_controles.py usa la tabla real de insumos/.
+_controles = _carpeta / "controles_calidad.csv"
+_controles.write_text("familia,grupo,empaque,sin_humedad,temperatura,aspecto_olor,documentacion\n*,Pruebas,0,0,0,0,0\n", encoding="utf-8")
+os.environ["CYRANO_CONTROLES_CSV"] = str(_controles)

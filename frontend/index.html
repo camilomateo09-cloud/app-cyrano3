@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261201-v3i" />
+    <link rel="stylesheet" href="/styles.css?v=20261201-v3j" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -177,19 +177,26 @@
                 <option value="cuarentena">Cuarentena</option>
                 <option value="rechazado">Rechazado</option>
               </select>
+              <!-- v3: los controles que se muestran (y son obligatorios) dependen de la familia del producto. -->
+              <div id="qcControles" class="qc-controles hidden">
+                <p id="qcControlesTitulo" class="qc-controles-titulo">Controles de este producto</p>
+                <p class="panel-help">Para aprobar, marca todos. Si algo no está bien, deja el lote en cuarentena o recházalo.</p>
+                <div class="qc-checks">
+                  <label class="checkbox-row" data-punto="empaque"><input id="scannerEmpaqueOk" type="checkbox" /> Empaque OK</label>
+                  <label class="checkbox-row" data-punto="sin_humedad"><input id="scannerSinHumedad" type="checkbox" /> Sin humedad</label>
+                  <label class="checkbox-row" data-punto="temperatura"><input id="scannerTemperaturaOk" type="checkbox" /> Temperatura OK</label>
+                  <label class="checkbox-row" data-punto="aspecto_olor"><input id="scannerAspectoOlorOk" type="checkbox" /> Aspecto / olor OK</label>
+                  <label class="checkbox-row" data-punto="documentacion"><input id="scannerDocProveedorOk" type="checkbox" /> Documentación proveedor OK</label>
+                </div>
+                <div id="scannerTempBox" class="hidden">
+                  <label for="scannerTempRecepcion">Temperatura de recepción (°C) *</label>
+                  <input id="scannerTempRecepcion" type="number" inputmode="decimal" step="0.1" min="-30" max="60" placeholder="Ej. 4.0" />
+                </div>
+              </div>
               <details class="qc-details">
-                <summary>Detalles de calidad (opcional)</summary>
+                <summary>Más datos de calidad (opcional)</summary>
                 <label for="scannerResponsableQc">Responsable de calidad</label>
                 <input id="scannerResponsableQc" type="text" placeholder="Quien revisó el producto" />
-                <div class="qc-checks">
-                  <label class="checkbox-row"><input id="scannerEmpaqueOk" type="checkbox" /> Empaque OK</label>
-                  <label class="checkbox-row"><input id="scannerSinHumedad" type="checkbox" /> Sin humedad</label>
-                  <label class="checkbox-row"><input id="scannerTemperaturaOk" type="checkbox" /> Temperatura OK</label>
-                  <label class="checkbox-row"><input id="scannerAspectoOlorOk" type="checkbox" /> Aspecto / olor OK</label>
-                  <label class="checkbox-row"><input id="scannerDocProveedorOk" type="checkbox" /> Documentación proveedor OK</label>
-                </div>
-                <label for="scannerTempRecepcion">Temperatura de recepción (°C)</label>
-                <input id="scannerTempRecepcion" type="number" inputmode="decimal" step="0.1" min="-30" max="60" placeholder="Ej. 4.0" />
                 <label for="scannerObservacionesQc">Observaciones</label>
                 <textarea id="scannerObservacionesQc" rows="2" maxlength="500" placeholder="Notas del control de calidad"></textarea>
               </details>
@@ -303,6 +310,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261201-v3i"></script>
+    <script src="/app.js?v=20261201-v3j"></script>
   </body>
 </html>

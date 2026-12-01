@@ -1,0 +1,49 @@
+familia,grupo,empaque,sin_humedad,temperatura,aspecto_olor,documentacion
+CAR,Refrigerados y congelados,1,1,1,1,1
+LAC,Refrigerados y congelados,1,1,1,1,1
+LC,Refrigerados y congelados,1,1,1,1,1
+F,Refrigerados y congelados,1,1,1,1,1
+HOR,Refrigerados y congelados,1,1,1,1,1
+CHO,Alimentos (ambiente),1,1,0,1,1
+SYN,Alimentos (ambiente),1,1,0,1,1
+ADT,Alimentos (ambiente),1,1,0,1,1
+EPC,Alimentos (ambiente),1,1,0,1,1
+EDC,Alimentos (ambiente),1,1,0,1,1
+GRA,Alimentos (ambiente),1,1,0,1,1
+TE,Alimentos (ambiente),1,1,0,1,1
+INF,Alimentos (ambiente),1,1,0,1,1
+HAR,Alimentos (ambiente),1,1,0,1,1
+B,Alimentos (ambiente),1,1,0,1,1
+ALC,Alimentos (ambiente),1,1,0,1,1
+CON,Alimentos (ambiente),1,1,0,1,1
+PRM,Alimentos (ambiente),1,1,0,1,1
+M,Alimentos (ambiente),1,1,0,1,1
+MER,Alimentos (ambiente),1,1,0,1,1
+LED,Alimentos (ambiente),1,1,0,1,1
+ADR,Alimentos (ambiente),1,1,0,1,1
+SAL,Alimentos (ambiente),1,1,0,1,1
+CAF,Alimentos (ambiente),1,1,0,1,1
+FRT,Alimentos (ambiente),1,1,0,1,1
+HUE,Alimentos (ambiente),1,1,0,1,1
+EPL,Empaques y material en contacto,1,1,0,0,0
+EPP,Empaques y material en contacto,1,1,0,0,0
+ESL,Empaques y material en contacto,1,1,0,0,0
+EPA,Empaques y material en contacto,1,1,0,0,0
+ADH,Empaques y material en contacto,1,1,0,0,0
+TJ,Empaques y material en contacto,1,1,0,0,0
+SUM,Empaques y material en contacto,1,1,0,0,0
+CYP,Empaques y material en contacto,1,1,0,0,0
+ESP,Empaques y material en contacto,1,1,0,0,0
+VAL,Empaques y material en contacto,1,1,0,0,0
+MT,Empaques y material en contacto,1,1,0,0,0
+UMK,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+RDT,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+LMP,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+MK,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+VJ,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+EDE,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+VE,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+PMK,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+UPL,"No alimentarios (utensilios, uniformes, limpieza, merchandising)",1,0,0,0,0
+QUIN,Químicos controlados,1,0,0,0,1
+*,Familia nueva o sin clasificar,1,0,0,0,0

@@ -17,6 +17,7 @@ from backend.catalogo import digito_valido
 from backend.claves import HASH_RELLENO, INTENTOS_MAXIMOS, MINUTOS_BLOQUEO, verificar_pin
 from backend.database import base_persistente, get_connection, init_db
 from backend.gs1 import gtins_equivalentes, leer_gs1
+from backend.controles import controles_de, tabla as tabla_controles, validar_controles
 from backend.printer import build_label_zpl, label_size, printer_info, send_zpl
 from backend.reglas import producto_existente, validar_calidad, validar_cantidad, validar_caducidad, validar_lote
 
@@ -600,6 +601,18 @@ def _marcar_proveedor(conn: Any, productos: list[dict[str, Any]], proveedor: str
         p["del_proveedor"] = (objetivo in {_normalizar_nombre(x) for x in lista}) if (lista and objetivo) else None
 
 
+@app.get("/api/calidad/controles")
+def controles_calidad() -> dict[str, Any]:
+    """v3: qué controles de calidad lleva cada familia de productos (tabla controles_calidad.csv).
+    La app la guarda en el equipo para mostrar solo lo que aplica, también sin conexión."""
+    return tabla_controles()
+
+
+@app.get("/api/calidad/controles/{codigo}")
+def controles_producto(codigo: str) -> dict[str, Any]:
+    return controles_de(codigo)
+
+
 @app.get("/api/catalogo/equipo")
 def catalogo_para_equipo(huella: str | None = Query(default=None)) -> dict[str, Any]:
     """P15: el catálogo completo para guardarlo en el EDA52 y buscar sin conexión.
@@ -762,6 +775,10 @@ def _guardar_ingreso(conn: Any, item: EntryPayload) -> int | None:
     fecha_caducidad = validar_caducidad(item.fecha_caducidad, ahora_ec().date())  # D2, T05–T07
     estado_qc = validar_qc(item)                                               # estado obligatorio; solo aprobado (P16)
     calidad = validar_calidad(item)                                            # D4, D7; T10–T11
+    try:                                                                       # v3: controles según la familia
+        validar_controles(item, product["codigo_cyrano"], estado_qc)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
     _recepcion_abierta(conn, item.recepcion_id)
 
     linea_id = (item.linea_id or "").strip() or None
