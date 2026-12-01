@@ -35,3 +35,10 @@ ROLES_PRUEBA = {"Janet": "operador", "Jose": "operador", "Camilo": "administrado
 
 def entrar_json(nombre: str) -> dict[str, str]:
     return {"usuario": nombre, "clave": PINES_PRUEBA[nombre]}
+
+
+def num(texto: str) -> str:
+    """v3: el número de reporte lleva solo números. Las pruebas siguen usando nombres como
+    "QC-Jose"; esto los convierte en un número fijo (el mismo texto da el mismo número)."""
+    import zlib
+    return str(zlib.crc32(str(texto).encode("utf-8")) % 900_000_000 + 1)

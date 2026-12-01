@@ -1,7 +1,7 @@
 """P03 · Exportar a Excel las recepciones y sus productos por fecha.
 
 Columnas alineadas con la línea base:
-- Recepciones ↔ hoja de observación v2 (llegada, inicio de la descarga, fin) → KPI 1 y KPI 1b.
+- Recepciones ↔ hoja de observación v2 (hora de recepción y fin) → KPI 1.
 - Productos ↔ comparación libro–SAP del KPI 2 (fecha, proveedor, artículo, cantidad, unidad).
 Los minutos se calculan con fórmulas de Excel para que se puedan revisar.
 """
@@ -63,29 +63,26 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
     _encabezado(ws, [
         ("ID recepción", 11), ("Fecha", 11), ("Operador", 12), ("Proveedor", 34),
         ("Documento", 11), ("N.° documento", 18), ("N.° de productos confirmados", 13),
-        ("Hora de recepción", 11), ("Inicio de la descarga", 11), ("¿Inicio marcado con el 1.er producto?", 14),
-        ("Fin de la recepción", 11), ("Espera (min) = inicio − hora de recepción · KPI 1b", 15),
-        ("Atención (min) = fin − inicio", 14), ("Tiempo en planta según la app (min) = fin − hora de recepción · KPI 1", 17),
+        # v3: ya no se marca el inicio de la descarga (no se usa por ahora): solo hora de recepción y fin.
+        ("Hora de recepción", 11), ("Fin de la recepción", 11),
+        ("Tiempo en planta según la app (min) = fin − hora de recepción · KPI 1", 17),
         ("Estado", 10), ("¿Registrada sin conexión? (P15)", 13),
     ])
     for r, rec in enumerate(recepciones, start=2):
-        llegada, inicio, fin = _local(rec["hora_llegada"]), _local(rec["hora_inicio_descarga"]), _local(rec["hora_fin"])
+        llegada, fin = _local(rec["hora_llegada"]), _local(rec["hora_fin"])
         valores = [
             rec["id"], llegada.date() if llegada else None, rec["usuario_nombre"], rec["proveedor"],
             _doc(rec["documento_tipo"]), rec["documento_numero"],
-            rec["productos"], llegada, inicio, "Sí" if rec["inicio_automatico"] else "No", fin,
+            rec["productos"], llegada, fin,
             f'=IF(AND(H{r}<>"",I{r}<>""),ROUND((I{r}-H{r})*1440,1),"")',
-            f'=IF(AND(I{r}<>"",K{r}<>""),ROUND((K{r}-I{r})*1440,1),"")',
-            f'=IF(AND(H{r}<>"",K{r}<>""),ROUND((K{r}-H{r})*1440,1),"")',
             rec["estado"], "Sí" if rec.get("sin_conexion") else "No",
         ]
         for c, v in enumerate(valores, start=1):
             ws.cell(row=r, column=c, value=v)
         ws.cell(row=r, column=2).number_format = "yyyy-mm-dd"
-        for c in (8, 9, 11):
+        for c in (8, 9):
             ws.cell(row=r, column=c).number_format = "hh:mm"
-        for c in (12, 13, 14):
-            ws.cell(row=r, column=c).fill = GRIS
+        ws.cell(row=r, column=10).fill = GRIS
     n_rec = len(recepciones) + 1  # última fila con datos
 
     # ---------- Productos ----------
@@ -139,13 +136,9 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
     resumen["A3"] = f"Generado: {generado} (hora de Ecuador)"
     filas = [
         ("Recepciones", f"=COUNT(Recepciones!A2:A{max(n_rec, 2)})", "Todas las del periodo."),
-        ("Recepciones cerradas (con hora de fin)", f'=COUNTIF(Recepciones!O2:O{max(n_rec, 2)},"cerrada")', "Solo estas tienen tiempo en planta."),
-        ("Tiempo en planta según la app · promedio (min)", f'=IFERROR(AVERAGE(Recepciones!N2:N{max(n_rec, 2)}),"")', "KPI 1. Línea base (bitácora, abr–ago 2026): 14,48 min; semana en planta: 17,7 min."),
-        ("Tiempo en planta según la app · mediana (min)", f'=IFERROR(MEDIAN(Recepciones!N2:N{max(n_rec, 2)}),"")', "Línea base: mediana 11 min (bitácora)."),
-        ("Espera del proveedor · promedio (min)", f'=IFERROR(AVERAGE(Recepciones!L2:L{max(n_rec, 2)}),"")', "KPI 1b = inicio de la descarga − hora de recepción."),
-        ("Espera del proveedor · mediana (min)", f'=IFERROR(MEDIAN(Recepciones!L2:L{max(n_rec, 2)}),"")', ""),
-        ("Atención · promedio (min)", f'=IFERROR(AVERAGE(Recepciones!M2:M{max(n_rec, 2)}),"")', "Fin − inicio de la descarga."),
-        ("Recepciones con inicio marcado por el 1.er producto", f'=COUNTIF(Recepciones!J2:J{max(n_rec, 2)},"Sí")', "En estas la espera es aproximada: nadie tocó «Empezar descarga»."),
+        ("Recepciones cerradas (con hora de fin)", f'=COUNTIF(Recepciones!K2:K{max(n_rec, 2)},"cerrada")', "Solo estas tienen tiempo en planta."),
+        ("Tiempo en planta según la app · promedio (min)", f'=IFERROR(AVERAGE(Recepciones!J2:J{max(n_rec, 2)}),"")', "KPI 1. Línea base (bitácora, abr–ago 2026): 14,48 min; semana en planta: 17,7 min."),
+        ("Tiempo en planta según la app · mediana (min)", f'=IFERROR(MEDIAN(Recepciones!J2:J{max(n_rec, 2)}),"")', "Línea base: mediana 11 min (bitácora)."),
         ("Productos confirmados (vigentes)", f'=COUNTIF(Productos!S2:S{max(n_ing, 2)},"vigente")', "Líneas para comparar con SAP en el KPI 2. Los anulados no cuentan."),
         ("Productos anulados", f'=COUNTIF(Productos!S2:S{max(n_ing, 2)},"anulado")', "Siguen en la hoja Productos (tachados) con su motivo."),
         ("Pasan a inventario (aprobados)", f'=COUNTIFS(Productos!S2:S{max(n_ing, 2)},"vigente",Productos!P2:P{max(n_ing, 2)},"aprobado")', "P16: estas son las líneas que deberían estar en SAP (KPI 2)."),
@@ -162,9 +155,7 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
         resumen.cell(row=i, column=3, value=nota).alignment = Alignment(wrap_text=True)
     resumen.cell(row=6, column=2).number_format = "0"
     resumen.cell(row=7, column=2).number_format = "0"
-    resumen.cell(row=13, column=2).number_format = "0"
-    resumen.cell(row=14, column=2).number_format = "0"
-    for fila_n in (15, 16, 17, 18):
+    for fila_n in range(10, 6 + len(filas)):  # conteos de productos
         resumen.cell(row=fila_n, column=2).number_format = "0"
 
     # ---------- Leyenda ----------
@@ -175,10 +166,8 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
         ("Hoja / columna", "Qué significa"),
         ("Recepciones", "Una fila por entrega de un proveedor, abierta en la app. Las horas son de Ecuador (UTC−5); en la base quedan con la zona escrita."),
         ("Hora de recepción", "La pone el operador al abrir la recepción (propone la hora actual). Equivale a «Llegada a la planta» de la hoja de observación v2."),
-        ("Inicio de la descarga", "Cuando se toca «Empezar descarga». Si no se toca, la marca el primer producto agregado (columna ¿Inicio marcado con el 1.er producto? = Sí)."),
         ("Fin de la recepción", "Cuando se toca «Cerrar recepción». No es la salida del proveedor de la bitácora: por eso el tiempo de la app se compara con la bitácora del mismo día."),
         ("KPI 1", "Tiempo del proveedor en planta. La línea base sale de la bitácora de seguridad (entrada − salida)."),
-        ("KPI 1b", "Espera del proveedor = inicio de la descarga − hora de recepción."),
         ("Productos", "Una fila por producto confirmado, ligado a su recepción. Sirve para comparar con las entradas de SAP (KPI 2) por fecha, proveedor y artículo."),
         ("Cantidad en unidad de planta", "Cantidad que llega × unidades por empaque × factor (regla del catálogo)."),
         ("Estado del registro", "vigente o anulado. Un ingreso confirmado no se borra: se anula con motivo, usuario y hora, y queda en la hoja tachado."),

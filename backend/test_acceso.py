@@ -4,7 +4,7 @@ import csv
 from datetime import date, timedelta
 from pathlib import Path
 
-from backend._cliente_pruebas import ClienteConSesion, entrar_json
+from backend._cliente_pruebas import ClienteConSesion, entrar_json, num
 from backend.database import get_connection, init_db
 
 from backend.main import app
@@ -31,7 +31,7 @@ def entrar(nombre: str) -> str:
 
 
 def recepcion(sid: str, doc: str) -> int:
-    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": doc})
+    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": num(doc)})
     assert r.status_code == 200, r.text
     return r.json()["id"]
 
@@ -73,7 +73,7 @@ def test_no_se_puede_usar_la_sesion_de_otro_en_el_cuerpo():
     janet = entrar("Janet")
     # Janet manda en el cuerpo el session_id de Jose, pero su cabecera es la suya
     r = client.post("/api/recepciones", headers={"X-Session-Id": janet},
-                    json={"session_id": jose, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": "G-9"})
+                    json={"session_id": jose, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": num("G-9")})
     assert r.json()["usuario_nombre"] == "Janet"
 
 

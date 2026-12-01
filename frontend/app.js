@@ -31,10 +31,6 @@ const elements = {
   scannerCaducidad: document.getElementById("scannerCaducidad"),
   saveScannerButton: document.getElementById("saveScannerButton"),
   autocompleteDropdown: document.getElementById("autocompleteDropdown"),
-  onlyNoBarcode: document.getElementById("onlyNoBarcode"),
-  filterLote: document.getElementById("filterLote"),
-  filterCaducidad: document.getElementById("filterCaducidad"),
-  clearFiltersButton: document.getElementById("clearFiltersButton"),
   labelsList: document.getElementById("labelsList"),
   printTestMode: document.getElementById("printTestMode"),
   printerConfig: document.getElementById("printerConfig"),
@@ -76,9 +72,7 @@ const elements = {
   recProveedorText: document.getElementById("recProveedorText"),
   recDocText: document.getElementById("recDocText"),
   recLlegadaText: document.getElementById("recLlegadaText"),
-  recInicioText: document.getElementById("recInicioText"),
   recFinText: document.getElementById("recFinText"),
-  startUnloadButton: document.getElementById("startUnloadButton"),
   closeReceptionButton: document.getElementById("closeReceptionButton"),
   receptionActions: document.querySelector(".reception-actions"),
   exportDesde: document.getElementById("exportDesde"),
@@ -559,7 +553,7 @@ const AYUDAS = {
   usuario: "Tu nombre, como te lo dio el supervisor.",
   clave: "Los 6 números que te entregaron. No los compartas.",
   recProveedor: "Escribe parte del nombre y elige de la lista. Si no está, escríbelo completo.",
-  recDocNumero: "El número del reporte de esta recepción.",
+  recDocNumero: "El número del reporte de esta recepción. Solo números.",
   recLlegada: "La hora en que se recibe al proveedor en la bodega. Se propone la hora actual.",
   barcodeInput: "Escanea la etiqueta. Si no tiene código, escribe parte del nombre.",
   scannerQty: "En la unidad del proveedor.",
@@ -690,7 +684,6 @@ async function syncPending(entry) {
   // P15: si la recepción todavía es solo del equipo, el pendiente espera a que se envíe.
   if (esLocal(entry.recepcion_id) || !connection.online) {
     state.unsynced.add(String(entry.id));
-    marcarInicioAutoLocal(entry);
     persistLocal();
     return false;
   }
@@ -705,7 +698,6 @@ async function syncPending(entry) {
     return true;
   } catch (error) {
     state.unsynced.add(String(entry.id));
-    marcarInicioAutoLocal(entry);
     persistLocal();
     return false;
   }
@@ -768,7 +760,7 @@ function onBeforeUnload(event) {
 
 // ---------- P15 · Trabajo sin conexión ----------
 // Sin red se sigue trabajando: el catálogo está guardado en el equipo y lo que se hace
-// (abrir, empezar descarga, confirmar, cerrar) va a una cola con la hora real en que pasó.
+// (abrir, confirmar, cerrar) va a una cola con la hora real en que pasó.
 // Al volver la red, la cola se envía en orden; el servidor valida esas horas y marca los
 // registros como «sin conexión». Todo queda guardado en el equipo (localStorage) por usuario.
 const OFF = window.CyranoOffline;
@@ -841,27 +833,6 @@ function abrirRecepcionSinConexion({ proveedor, documento_tipo, documento_numero
   focusScanner();
 }
 
-function iniciarDescargaSinConexion() {
-  const rec = state.reception;
-  if (!rec || rec.hora_inicio_descarga) return;
-  rec.hora_inicio_descarga = OFF.ahoraEc();
-  rec.inicio_automatico = 0;
-  encolar({ tipo: "inicio", rec: rec.id, datos: { ocurrio_at: rec.hora_inicio_descarga, automatico: false, sin_conexion: true } });
-  renderReception();
-  notify(`Inicio de descarga: ${hhmm(rec.hora_inicio_descarga)} (guardado en este equipo).`, "warn");
-  focusScanner();
-}
-
-// Como en el servidor: si no se tocó «Empezar descarga», el primer producto marca el inicio.
-function marcarInicioAutoLocal(entry) {
-  const rec = state.reception;
-  if (!rec || rec.hora_inicio_descarga || String(entry.recepcion_id) !== String(rec.id)) return;
-  rec.hora_inicio_descarga = OFF.ahoraEc();
-  rec.inicio_automatico = 1;
-  encolar({ tipo: "inicio", rec: rec.id, datos: { ocurrio_at: rec.hora_inicio_descarga, automatico: true, sin_conexion: true } });
-  renderReception();
-}
-
 function confirmarSinConexion(pendingEntries, payload) {
   const ahora = OFF.ahoraEc();
   payload.entries.forEach((e) => { e.registrado_at = ahora; });
@@ -871,7 +842,7 @@ function confirmarSinConexion(pendingEntries, payload) {
   pendingEntries.forEach((e) => state.unsynced.delete(String(e.id)));
   if (state.reception) state.reception.ingresos_confirmados = (state.reception.ingresos_confirmados || 0) + pendingEntries.length;
   persistLocal();
-  notify(`${pendingEntries.length} ingreso(s) confirmados en este equipo (sin conexión). Se envían solos cuando vuelva la red.${state.reception ? " Cuando termine la descarga, toca «Cerrar recepción»." : ""}`, "warn", { persist: true });
+  notify(`${pendingEntries.length} ingreso(s) confirmados en este equipo (sin conexión). Se envían solos cuando vuelva la red.${state.reception ? " Cuando termines, toca «Cerrar recepción»." : ""}`, "warn", { persist: true });
   renderReception();
   loadEntries();
 }
@@ -882,10 +853,9 @@ function cerrarRecepcionSinConexion() {
   const fin = OFF.ahoraEc();
   encolar({ tipo: "cerrar", rec: rec.id, datos: { ocurrio_at: fin, sin_conexion: true } });
   const total = minutesBetween(rec.hora_llegada, fin);
-  const descarga = minutesBetween(rec.hora_inicio_descarga || rec.hora_llegada, fin);
   state.reception = null;
   renderReception();
-  notify(`Recepción cerrada en este equipo a las ${hhmm(fin)}: ${rec.ingresos_confirmados || 0} producto(s), ${total} min desde la hora de recepción (descarga ${descarga} min). Se envía sola cuando vuelva la red.`, "warn", { persist: true });
+  notify(`Recepción cerrada en este equipo a las ${hhmm(fin)}: ${rec.ingresos_confirmados || 0} producto(s), ${total} min desde la hora de recepción. Se envía sola cuando vuelva la red.`, "warn", { persist: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -900,11 +870,11 @@ function aplicarMapa(idLocal, idSrv) {
 // Envía un cambio de la cola. "ok" | "offline" | "sesion" | "error" (queda con el motivo).
 async function enviarOperacion(op) {
   const recId = idServidor(op.rec);
+  if (op.tipo === "inicio") return "ok"; // v3: «Empezar descarga» ya no existe; si quedó en la cola de antes, se descarta
   if (op.tipo !== "abrir" && op.rec && esLocal(recId)) { op.error = "falta abrir la recepción en el servidor."; return "error"; }
   let url;
   let body = op.datos;
   if (op.tipo === "abrir") url = "/api/recepciones";
-  else if (op.tipo === "inicio") url = `/api/recepciones/${recId}/inicio`;
   else if (op.tipo === "cerrar") url = `/api/recepciones/${recId}/cerrar`;
   else {
     url = "/api/entries/bulk";
@@ -1030,12 +1000,8 @@ function renderReception() {
   elements.recProveedorText.textContent = rec.proveedor;
   elements.recDocText.textContent = `${docLabel(rec.documento_tipo)} ${rec.documento_numero}`;
   elements.recLlegadaText.textContent = hhmm(rec.hora_llegada);
-  elements.recInicioText.innerHTML = rec.hora_inicio_descarga
-    ? `${hhmm(rec.hora_inicio_descarga)}${rec.inicio_automatico ? '<span class="time-auto">(con el 1.er producto)</span>' : ""}`
-    : "--:--";
   elements.recFinText.textContent = hhmm(rec.hora_fin);
-  elements.startUnloadButton.classList.toggle("hidden", Boolean(rec.hora_inicio_descarga));
-  elements.receptionActions.style.gridTemplateColumns = rec.hora_inicio_descarga ? "1fr" : "1fr 1fr";
+  elements.receptionActions.style.gridTemplateColumns = "1fr";
   const pend = receptionPending().length;
   elements.recCounts.textContent = `${pend} pendiente(s) · ${rec.ingresos_confirmados || 0} confirmado(s)`;
   renderPendingCards();
@@ -1074,6 +1040,8 @@ async function openReception() {
   const llegada = elements.recLlegada.value;
   if (!proveedor) { markInvalid(elements.recProveedor, "Falta el proveedor."); return; }
   if (!numero) { markInvalid(elements.recDocNumero, "Falta el número de reporte."); return; }
+  // v3: solo números y mayor que 0.
+  if (!/^\d{1,20}$/.test(numero) || Number(numero) === 0) { markInvalid(elements.recDocNumero, "El número de reporte lleva solo números (mayor que 0)."); return; }
   if (!llegada) { markInvalid(elements.recLlegada, "Falta la hora de recepción."); return; }
   if (llegada > nowHHMM()) { markInvalid(elements.recLlegada, "La hora de recepción no puede ser futura."); return; }
 
@@ -1111,31 +1079,10 @@ async function openReception() {
     elements.recDocNumero.value = "";
     elements.recLlegada.value = "";
     renderReception();
-    notify(`Recepción abierta: ${data.proveedor} · ${docLabel(data.documento_tipo)} ${data.documento_numero}. Toca «Empezar descarga» y escanea los productos.`, "ok");
+    notify(`Recepción abierta: ${data.proveedor} · ${docLabel(data.documento_tipo)} ${data.documento_numero}. Escanea los productos.`, "ok");
     focusScanner();
   } catch (error) {
     if (error.offline) { abrirRecepcionSinConexion(datosRecepcion); return; }
-    notify(error.message, "error");
-  }
-}
-
-async function startUnload() {
-  if (!state.reception) return;
-  if (debeEncolar()) { iniciarDescargaSinConexion(); return; }
-  try {
-    const response = await withBusy(elements.startUnloadButton, "Marcando…", () => apiFetch(`/api/recepciones/${state.reception.id}/inicio`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: state.sessionId }),
-    }));
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "No se pudo marcar el inicio");
-    state.reception = data;
-    renderReception();
-    notify(`Inicio de descarga: ${hhmm(data.hora_inicio_descarga)}.`, "ok");
-    focusScanner();
-  } catch (error) {
-    if (error.offline) { iniciarDescargaSinConexion(); return; }
     notify(error.message, "error");
   }
 }
@@ -1177,10 +1124,9 @@ async function closeReception() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "No se pudo cerrar la recepción");
     const total = minutesBetween(data.hora_llegada, data.hora_fin);
-    const descarga = minutesBetween(data.hora_inicio_descarga, data.hora_fin);
     state.reception = null;
     renderReception();
-    notify(`Recepción cerrada a las ${hhmm(data.hora_fin)}: ${data.ingresos_confirmados} producto(s), ${total} min desde la hora de recepción (descarga ${descarga} min).`, "ok", { persist: true });
+    notify(`Recepción cerrada a las ${hhmm(data.hora_fin)}: ${data.ingresos_confirmados} producto(s), ${total} min desde la hora de recepción.`, "ok", { persist: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (error) {
     if (error.offline) { cerrarRecepcionSinConexion(); return; }
@@ -1715,8 +1661,7 @@ async function saveEntry(type) {
     state.entries = [pendingEntry, ...state.entries];
   }
   const synced = await syncPending(pendingEntry);
-  // El primer producto marca el inicio de descarga si no se tocó el botón.
-  if (synced && !state.reception.hora_inicio_descarga) await loadReception();
+  void synced;
   // Aviso según el semáforo: si no está aprobado, no podrá confirmarse en el ingreso masivo.
   const agregado = `${formatProducto(pendingEntry.codigo_cyrano, pendingEntry.nombre_producto)} · ${fmtNum(amount)} ${pluralUnit(pendingEntry.unidad_llega, amount)} (${fmtNum(pendingEntry.cantidad_convertida)} ${unitText(pendingEntry.unidad_planta)}) · lote ${lote}`;
   if (editing) {
@@ -1752,17 +1697,8 @@ async function loadEntries() {
     return;
   }
 
-  const onlyNoBarcode = elements.onlyNoBarcode.checked;
-  const filtroLote = elements.filterLote.value.trim();
-  const filtroCaducidad = elements.filterCaducidad.value;
-
-  // Los filtros de lote/caducidad se envían al backend para los ingresos ya guardados...
-  const query = new URLSearchParams({
-    filter_no_barcode: String(onlyNoBarcode),
-    session_id: state.sessionId,
-  });
-  if (filtroLote) query.set("lote", filtroLote);
-  if (filtroCaducidad) query.set("fecha_caducidad", filtroCaducidad);
+  // v3: «Registrados» ya no tiene filtros: muestra todo lo de esta sesión.
+  const query = new URLSearchParams({ session_id: state.sessionId });
   // Sin conexión se sigue mostrando lo último que se cargó, más los pendientes.
   let persistedEntries = state.entries.filter((entry) => !isPendingEntry(entry));
   try {
@@ -1770,22 +1706,13 @@ async function loadEntries() {
     if (response.ok) persistedEntries = await response.json();
   } catch (error) { /* el aviso «Sin conexión» ya está a la vista */ }
 
-  // ...y también a las entradas pendientes (aún en memoria) para que el filtro sea coherente.
-  const pendingEntries = state.entries
-    .filter((entry) => entry.id && String(entry.id).length > 8)
-    .filter((entry) => (!filtroLote || (entry.lote || "").toLowerCase().includes(filtroLote.toLowerCase())))
-    .filter((entry) => (!filtroCaducidad || entry.fecha_caducidad === filtroCaducidad))
-    .filter((entry) => (!onlyNoBarcode || !entry.codigo_barra));
+  const pendingEntries = state.entries.filter((entry) => entry.id && String(entry.id).length > 8);
 
   const allPending = state.entries.filter((entry) => entry.id && String(entry.id).length > 8);
   if (state.reception) window.setTimeout(renderReception, 0);
   // P15: confirmados sin conexión que todavía no llegan al servidor.
-  const porEnviar = state.porEnviar
-    .filter((entry) => (!filtroLote || (entry.lote || "").toLowerCase().includes(filtroLote.toLowerCase())))
-    .filter((entry) => (!filtroCaducidad || entry.fecha_caducidad === filtroCaducidad))
-    .filter((entry) => (!onlyNoBarcode || !entry.codigo_barra));
+  const porEnviar = state.porEnviar;
   const entries = [...pendingEntries, ...porEnviar, ...persistedEntries];
-  // Conservamos en el estado todas las pendientes (incluidas las ocultas por el filtro).
   state.entries = [...allPending, ...persistedEntries];
   elements.entriesTableBody.innerHTML = "";
 
@@ -2200,7 +2127,7 @@ async function bulkSave() {
     state.entries = state.entries.filter((entry) => String(entry.id).length <= 8);
     state.unsynced.clear();
     const yaGuardados = result.ya_guardados ? ` (${result.ya_guardados} ya estaban guardados)` : "";
-    notify(`${result.guardados ?? pendingEntries.length} ingreso(s) confirmados y guardados${yaGuardados}.${state.reception ? " Cuando termine la descarga, toca «Cerrar recepción»." : ""}`, "ok", { persist: true });
+    notify(`${result.guardados ?? pendingEntries.length} ingreso(s) confirmados y guardados${yaGuardados}.${state.reception ? " Cuando termines, toca «Cerrar recepción»." : ""}`, "ok", { persist: true });
     await loadReception();
     await loadEntries();
   } else {
@@ -2544,9 +2471,6 @@ function resetToLogin() {
   elements.scannerLote.value = "";
   elements.scannerCaducidad.value = "";
   resetQc("scanner");
-  elements.onlyNoBarcode.checked = false;
-  elements.filterLote.value = "";
-  elements.filterCaducidad.value = "";
   elements.userBadge.classList.add("hidden");
   elements.loginSection.classList.remove("hidden");
   elements.mainSection.classList.add("hidden");
@@ -2582,7 +2506,6 @@ function attachEvents() {
   elements.retryButton.addEventListener("click", retryConnection);
   elements.openReceptionButton.addEventListener("click", openReception);
   elements.exportButton.addEventListener("click", exportExcel);
-  elements.startUnloadButton.addEventListener("click", startUnload);
   elements.closeReceptionButton.addEventListener("click", closeReception);
   window.addEventListener("offline", () => setOnline(false));
   window.addEventListener("online", checkServer);
@@ -2659,14 +2582,10 @@ function attachEvents() {
   elements.scannerCaducidad.addEventListener("input", updateCaducidadHint);
   [elements.scannerLote, elements.scannerCaducidad].forEach((f) => f.addEventListener("input", () => f.classList.remove("from-code")));
   elements.scannerCaducidad.addEventListener("change", updateCaducidadHint);
-  elements.onlyNoBarcode.addEventListener("change", loadEntries);
-  elements.filterLote.addEventListener("input", loadEntries);
-  elements.filterCaducidad.addEventListener("change", loadEntries);
-  elements.clearFiltersButton.addEventListener("click", () => {
-    elements.filterLote.value = "";
-    elements.filterCaducidad.value = "";
-    elements.onlyNoBarcode.checked = false;
-    loadEntries();
+  // v3: el número de reporte solo acepta números (se quita lo demás al escribir o pegar).
+  elements.recDocNumero.addEventListener("input", () => {
+    const limpio = elements.recDocNumero.value.replace(/\D+/g, "");
+    if (limpio !== elements.recDocNumero.value) elements.recDocNumero.value = limpio;
   });
   elements.printLabelsButton.addEventListener("click", openPrintView);
   elements.previewLabelsButton.addEventListener("click", renderPreview);

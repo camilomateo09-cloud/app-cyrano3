@@ -6,7 +6,7 @@ Cada prueba repite el caso de la hoja Pruebas y comprueba el resultado esperado.
 from datetime import date, timedelta
 
 import pytest
-from backend._cliente_pruebas import ClienteConSesion
+from backend._cliente_pruebas import ClienteConSesion, num
 
 from backend.database import get_connection, init_db
 from backend.main import ahora_iso, app
@@ -29,7 +29,7 @@ def setup_function() -> None:
     )
     conn.commit()
     conn.close()
-    rec = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": "T-001"})
+    rec = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": num("T-001")})
     RID["id"] = rec.json()["id"]
 
 

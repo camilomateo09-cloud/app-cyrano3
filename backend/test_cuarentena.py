@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 from openpyxl import load_workbook
 
-from backend._cliente_pruebas import ClienteConSesion, entrar_json
+from backend._cliente_pruebas import ClienteConSesion, entrar_json, num
 from backend.database import get_connection, init_db
 from backend.main import app
 
@@ -26,7 +26,7 @@ def setup_function() -> None:
 
 def recepcion(nombre: str = "Jose") -> tuple[str, int]:
     sid = client.post("/api/login", json=entrar_json(nombre)).json()["session_id"]
-    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": f"QC-{nombre}"}).json()["id"]
+    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": num(f"QC-{nombre}")}).json()["id"]
     return sid, rid
 
 

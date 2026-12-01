@@ -10,7 +10,7 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
-from backend._cliente_pruebas import ClienteConSesion, entrar_json
+from backend._cliente_pruebas import ClienteConSesion, entrar_json, num
 from backend.database import get_connection, init_db
 from backend.main import app
 
@@ -41,13 +41,10 @@ def test_recepcion_completa_sin_red_y_sincronizada_despues():
     h = {m: hace(m) for m in (40, 35, 20, 10)}  # una sola lectura del reloj: si no, un cambio de segundo hace fallar la prueba
     # 1) abrir (en el equipo hace 40 min)
     r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
-                                               "documento_numero": "SC-1", "hora_llegada_iso": h[40], "sin_conexion": True})
+                                               "documento_numero": num("SC-1"), "hora_llegada_iso": h[40], "sin_conexion": True})
     assert r.status_code == 200, r.text
     rid = r.json()["id"]
     assert r.json()["hora_llegada"] == h[40]
-    # 2) inicio automático con el 1.er producto (hace 35 min)
-    r = client.post(f"/api/recepciones/{rid}/inicio", json={"session_id": sid, "ocurrio_at": h[35], "automatico": True, "sin_conexion": True})
-    assert r.status_code == 200 and r.json()["hora_inicio_descarga"] == h[35] and r.json()["inicio_automatico"] == 1
     # 3) confirmar (hace 20 min)
     lineas = [{"producto_id": 32, "cantidad_ingresada": q, "lote": f"L{q}", "fecha_caducidad": CAD, "estado_qc": "aprobado",
                "session_id": sid, "recepcion_id": rid, "linea_id": f"sc-{q}", "registrado_at": h[20]} for q in (2, 3)]
@@ -66,14 +63,14 @@ def test_recepcion_completa_sin_red_y_sincronizada_despues():
     # tiempo en planta medido con las horas del equipo: 30 min
     llegada, fin = datetime.fromisoformat(rec["hora_llegada"]), datetime.fromisoformat(rec["hora_fin"])
     assert (fin - llegada) == timedelta(minutes=30)
-    assert sum(1 for e in eventos if e.get("sin_conexion")) == 5  # apertura, inicio, 2 altas, cierre
+    assert sum(1 for e in eventos if e.get("sin_conexion")) == 4  # apertura, 2 altas, cierre
     assert all("recibido_en_servidor" in e for e in eventos if e.get("sin_conexion"))
 
 
 def test_reenviar_la_cola_no_duplica():
     sid = entrar()
     rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
-                                                 "documento_numero": "SC-2", "hora_llegada_iso": hace(30), "sin_conexion": True}).json()["id"]
+                                                 "documento_numero": num("SC-2"), "hora_llegada_iso": hace(30), "sin_conexion": True}).json()["id"]
     linea = {"producto_id": 32, "cantidad_ingresada": 1, "lote": "LX", "fecha_caducidad": CAD, "estado_qc": "aprobado",
              "session_id": sid, "recepcion_id": rid, "linea_id": "sc-dup", "registrado_at": hace(25)}
     for _ in range(2):  # la respuesta se perdió y el equipo vuelve a mandar lo mismo
@@ -84,7 +81,7 @@ def test_reenviar_la_cola_no_duplica():
     assert n == 1
     # abrir dos veces la misma recepción: la segunda se rechaza (el equipo la toma como ya abierta)
     r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
-                                               "documento_numero": "SC-2", "hora_llegada_iso": hace(30), "sin_conexion": True})
+                                               "documento_numero": num("SC-2"), "hora_llegada_iso": hace(30), "sin_conexion": True})
     assert r.status_code == 409
     assert client.get("/api/recepciones/abierta", params={"session_id": sid}).json()["id"] == rid
 
@@ -96,24 +93,23 @@ def test_horas_del_equipo_que_no_se_aceptan():
     vieja = (datetime.now(EC) - timedelta(hours=30)).isoformat()
     sin_zona = datetime.now().replace(microsecond=0).isoformat()
     for numero, hora, texto in (("F1", futura, "futura"), ("F2", vieja, "24 horas"), ("F3", sin_zona, "zona horaria"), ("F4", "ayer", "no es válida")):
-        r = client.post("/api/recepciones", json={**base, "documento_numero": numero, "hora_llegada_iso": hora})
+        r = client.post("/api/recepciones", json={**base, "documento_numero": num(numero), "hora_llegada_iso": hora})
         assert r.status_code == 422 and texto in r.json()["detail"], (numero, r.text)
     # el cierre no puede ser anterior a la llegada
-    rid = client.post("/api/recepciones", json={**base, "documento_numero": "F5", "hora_llegada_iso": hace(10)}).json()["id"]
+    rid = client.post("/api/recepciones", json={**base, "documento_numero": num("F5"), "hora_llegada_iso": hace(10)}).json()["id"]
     r = client.post(f"/api/recepciones/{rid}/cerrar", json={"session_id": sid, "ocurrio_at": hace(20), "sin_conexion": True})
     assert r.status_code == 422 and "anterior" in r.json()["detail"]
     # se tolera un reloj adelantado 1 minuto
-    r = client.post(f"/api/recepciones/{rid}/inicio", json={"session_id": sid, "ocurrio_at": (datetime.now(EC) + timedelta(minutes=1)).isoformat()})
+    r = client.post(f"/api/recepciones/{rid}/cerrar", json={"session_id": sid, "ocurrio_at": (datetime.now(EC) + timedelta(minutes=1)).isoformat()})
     assert r.status_code == 200
 
 
 def test_en_linea_todo_sigue_igual():
     sid = entrar()
     r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
-                                               "documento_numero": "EL-1", "hora_llegada": datetime.now(EC).strftime("%H:%M")})
+                                               "documento_numero": num("EL-1"), "hora_llegada": datetime.now(EC).strftime("%H:%M")})
     assert r.status_code == 200 and r.json()["sin_conexion"] == 0
-    rid = r.json()["id"]
-    assert client.post(f"/api/recepciones/{rid}/inicio", json={"session_id": sid}).json()["inicio_automatico"] == 0
+    assert r.json()["hora_inicio_descarga"] is None
 
 
 def test_catalogo_para_el_equipo_y_su_huella():
@@ -131,7 +127,7 @@ def test_el_excel_marca_lo_registrado_sin_conexion():
     sid = entrar()
     llegada = hace(30)
     rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
-                                                 "documento_numero": "SC-X", "hora_llegada_iso": llegada, "sin_conexion": True}).json()["id"]
+                                                 "documento_numero": num("SC-X"), "hora_llegada_iso": llegada, "sin_conexion": True}).json()["id"]
     client.post("/api/entries/bulk", json={"session_id": sid, "entries": [{"producto_id": 32, "cantidad_ingresada": 1, "lote": "LZ",
                 "fecha_caducidad": CAD, "estado_qc": "aprobado", "session_id": sid, "recepcion_id": rid, "linea_id": "x1", "registrado_at": hace(20)}]})
     dia = llegada[:10]  # el Excel filtra por fecha de llegada (pasada la medianoche, «hace 30 min» es ayer)

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261130-v3c" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-v3d" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -87,7 +87,7 @@
                 <select id="recDocTipo" aria-label="Tipo de documento">
                   <option value="reporte">Reporte</option>
                 </select>
-                <input id="recDocNumero" type="text" placeholder="Número" autocomplete="off" aria-required="true" />
+                <input id="recDocNumero" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="20" placeholder="Número" autocomplete="off" aria-required="true" />
               </div>
               <label for="recLlegada">Hora de recepción *</label>
               <input id="recLlegada" type="time" aria-required="true" />
@@ -103,11 +103,9 @@
               <div class="reception-meta">
                 <span id="recDocText"></span>
                 <span>Recepción <b id="recLlegadaText">--:--</b></span>
-                <span>Descarga <b id="recInicioText">--:--</b></span>
                 <span class="hidden">Fin <b id="recFinText">--:--</b></span>
               </div>
               <div class="reception-actions">
-                <button id="startUnloadButton" type="button" class="btn-outline">Empezar descarga</button>
                 <button id="closeReceptionButton" type="button" class="btn-outline">Cerrar recepción</button>
               </div>
               <span id="recCounts" class="sr-only"></span>
@@ -215,15 +213,6 @@
             <p><span class="pending-badge">Pendiente de confirmar</span> <strong id="confirmBoxCount">0</strong> producto(s) todavía no están en la base.</p>
             <button id="bulkButton" type="button" class="btn-primary">Confirmar ingresos</button>
           </div>
-          <label class="checkbox-row">
-            <input id="onlyNoBarcode" type="checkbox" />
-            Mostrar solo productos sin código de barras
-          </label>
-          <div class="search-row">
-            <input id="filterLote" type="text" placeholder="Filtrar por lote" />
-            <input id="filterCaducidad" type="date" title="Filtrar por fecha de caducidad" />
-            <button id="clearFiltersButton" class="secondary">Limpiar filtros</button>
-          </div>
           <div id="pendingEntries" class="pending-list"></div>
           <div class="table-wrap">
             <!-- P07 / U17: en el EDA52 cada ingreso es una tarjeta de 3 líneas. -->
@@ -243,10 +232,10 @@
             </table>
           </div>
 
-          <!-- P03: descarga de recepciones y productos para los KPI 1, 1b y 2. -->
+          <!-- P03: descarga de recepciones y productos para los KPI 1 y 2. -->
           <div class="export-box">
             <h3>Exportar a Excel</h3>
-            <p class="export-help">Recepciones (hora de recepción, inicio y fin) y sus productos, por fecha de recepción.</p>
+            <p class="export-help">Recepciones (hora de recepción y fin) y sus productos, por fecha de recepción. Incluye lo registrado por todos los usuarios.</p>
             <div class="export-row">
               <div>
                 <label for="exportDesde">Desde</label>
@@ -321,6 +310,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261130-v3c"></script>
+    <script src="/app.js?v=20261130-v3d"></script>
   </body>
 </html>

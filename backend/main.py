@@ -1,4 +1,5 @@
 import json
+import re
 import secrets
 from contextvars import ContextVar
 import unicodedata
@@ -70,7 +71,7 @@ def hora_del_equipo(valor: str | None, *, no_antes_de: str | None = None, que: s
     if hora < ahora - timedelta(hours=24):
         raise HTTPException(status_code=422, detail=f"{que} enviada por el equipo tiene más de 24 horas.")
     if no_antes_de and hora < datetime.fromisoformat(no_antes_de):
-        raise HTTPException(status_code=422, detail=f"{que} no puede ser anterior a la hora de recepción o al inicio de la descarga.")
+        raise HTTPException(status_code=422, detail=f"{que} no puede ser anterior a la hora de recepción.")
     return hora
 
 
@@ -209,10 +210,9 @@ class RecepcionPayload(BaseModel):
 
 
 class MarcaHoraPayload(BaseModel):
-    """P15: inicio de descarga o cierre. Sin conexión, el equipo manda la hora en que pasó."""
+    """P15: cierre de la recepción. Sin conexión, el equipo manda la hora en que pasó."""
     session_id: str | None = None
     ocurrio_at: str | None = None
-    automatico: bool = False   # inicio marcado con el 1.er producto
     sin_conexion: bool = False
 
 
@@ -329,16 +329,6 @@ def _recepcion_abierta(conn: Any, recepcion_id: int | None) -> Any:
     if rec["estado"] != "abierta":
         raise HTTPException(status_code=422, detail="La recepción ya está cerrada; abre una nueva")
     return rec
-
-
-def _marcar_inicio_si_falta(conn: Any, recepcion_id: int | None) -> None:
-    """Si no se tocó «Empezar descarga», el primer producto marca el inicio (queda como automático)."""
-    if recepcion_id:
-        conn.execute(
-            "UPDATE recepciones SET hora_inicio_descarga = ?, inicio_automatico = 1 "
-            "WHERE id = ? AND hora_inicio_descarga IS NULL AND estado = 'abierta'",
-            (ahora_iso(), recepcion_id),
-        )
 
 
 def _recepcion_dict(conn: Any, rec: Any) -> dict[str, Any]:
@@ -788,7 +778,6 @@ def _guardar_ingreso(conn: Any, item: EntryPayload) -> int | None:
     cantidad_convertida = convertir_cantidad(cantidad, product)
     rec = conn.execute("SELECT hora_llegada FROM recepciones WHERE id = ?", (item.recepcion_id,)).fetchone() if item.recepcion_id else None
     registrado = hora_del_equipo(item.registrado_at, no_antes_de=rec["hora_llegada"] if rec else None, que="La hora del registro")
-    _marcar_inicio_si_falta(conn, item.recepcion_id)
     cur = conn.execute(
         _INSERT_INGRESO_SQL,
         _insert_ingreso_params(product, limpio, cantidad_convertida, estado_qc, lote, fecha_caducidad, usuario_nombre) + (linea_id,),
@@ -886,6 +875,9 @@ def abrir_recepcion(payload: RecepcionPayload) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail="El documento de la recepción es el número de reporte")
     if not documento_numero:
         raise HTTPException(status_code=422, detail="Falta el número de reporte")
+    # v3: el número de reporte lleva solo números y es positivo (no 0).
+    if not re.fullmatch(r"\d{1,20}", documento_numero) or int(documento_numero) == 0:
+        raise HTTPException(status_code=422, detail="El número de reporte lleva solo números (mayor que 0)")
 
     ahora = ahora_ec()
     llegada = ahora
@@ -944,25 +936,8 @@ def _recepcion_del_usuario(conn: Any, recepcion_id: int, session_id: str) -> Any
     return rec
 
 
-@app.post("/api/recepciones/{recepcion_id}/inicio")
-def iniciar_descarga(recepcion_id: int, payload: MarcaHoraPayload) -> dict[str, Any]:
-    conn = get_connection()
-    try:
-        rec = _recepcion_del_usuario(conn, recepcion_id, payload.session_id)
-        if rec["hora_inicio_descarga"] is None:
-            # P15: sin conexión vale la hora del equipo (validada); si no, la del servidor.
-            hora = hora_del_equipo(payload.ocurrio_at, no_antes_de=rec["hora_llegada"], que="La hora de inicio")
-            conn.execute(
-                "UPDATE recepciones SET hora_inicio_descarga = ?, inicio_automatico = ? WHERE id = ?",
-                ((hora.isoformat() if hora else ahora_iso()), 1 if payload.automatico else 0, recepcion_id),
-            )
-            auditar(conn, "recepcion", recepcion_id, "inicio_descarga",
-                    {"sin_conexion": True, "recibido_en_servidor": ahora_iso()} if payload.sin_conexion else None)
-            conn.commit()
-        rec = conn.execute("SELECT * FROM recepciones WHERE id = ?", (recepcion_id,)).fetchone()
-        return _recepcion_dict(conn, rec)
-    finally:
-        conn.close()
+# v3: se quitó «Empezar descarga» (POST /api/recepciones/{id}/inicio): ese tiempo no se usa por ahora.
+# Las columnas hora_inicio_descarga e inicio_automatico quedan en la base, vacías.
 
 
 @app.post("/api/recepciones/{recepcion_id}/cerrar")
@@ -976,13 +951,9 @@ def cerrar_recepcion(recepcion_id: int, payload: MarcaHoraPayload) -> dict[str, 
         ).fetchone()[0]
         if pendientes:
             raise HTTPException(status_code=422, detail=f"Hay {pendientes} producto(s) pendientes de confirmar en esta recepción")
-        hora = hora_del_equipo(payload.ocurrio_at, no_antes_de=rec["hora_inicio_descarga"] or rec["hora_llegada"], que="La hora de cierre")
+        hora = hora_del_equipo(payload.ocurrio_at, no_antes_de=rec["hora_llegada"], que="La hora de cierre")
         ahora = hora.isoformat() if hora else ahora_iso()
-        conn.execute(
-            "UPDATE recepciones SET hora_fin = ?, estado = 'cerrada', "
-            "hora_inicio_descarga = COALESCE(hora_inicio_descarga, ?) WHERE id = ?",
-            (ahora, rec["hora_llegada"], recepcion_id),
-        )
+        conn.execute("UPDATE recepciones SET hora_fin = ?, estado = 'cerrada' WHERE id = ?", (ahora, recepcion_id))
         auditar(conn, "recepcion", recepcion_id, "cierre", {
             "hora_fin": ahora, **({"sin_conexion": True, "recibido_en_servidor": ahora_iso()} if payload.sin_conexion else {}),
         })
@@ -1075,7 +1046,6 @@ def save_pending(pending_id: str, payload: PendingPayload) -> dict[str, Any]:
     try:
         usuario = _usuario_de_sesion(conn, payload.session_id)
         datos = dict(payload.datos, id=payload.datos.get("id", pending_id))
-        _marcar_inicio_si_falta(conn, datos.get("recepcion_id"))
         conn.execute(
             """
             INSERT INTO pendientes (id, usuario_nombre, datos, created_at) VALUES (?, ?, ?, ?)

@@ -22,28 +22,43 @@ def setup_function() -> None:
 
 
 def test_abre_con_numero_de_reporte_aunque_no_venga_el_tipo():
-    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-100"})
+    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "100"})
     assert r.status_code == 200, r.text
-    assert r.json()["documento_tipo"] == "reporte" and r.json()["documento_numero"] == "R-100"
+    assert r.json()["documento_tipo"] == "reporte" and r.json()["documento_numero"] == "100"
 
 
 def test_factura_y_guia_ya_no_se_aceptan():
     for tipo in ("factura", "guia"):
-        r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": tipo, "documento_numero": "X-1"})
+        r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": tipo, "documento_numero": "1"})
         assert r.status_code == 422 and "reporte" in r.json()["detail"]
 
 
 def test_sin_numero_pide_el_reporte_y_no_se_repite():
     r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "  "})
     assert r.status_code == 422 and r.json()["detail"] == "Falta el número de reporte"
-    assert client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-7"}).status_code == 200
+    assert client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "7"}).status_code == 200
     client.post(f"/api/recepciones/{_abierta()}/cerrar", json={"session_id": SESION})
-    dup = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-7"})
-    assert dup.status_code == 409 and "reporte R-7" in dup.json()["detail"]
+    dup = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "7"})
+    assert dup.status_code == 409 and "reporte 7" in dup.json()["detail"]
+
+
+def test_numero_de_reporte_solo_numeros_positivos():
+    for malo in ("REP-1", "12a", "-5", "0", "000", "1.5", "1 2", "+3"):
+        r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": malo})
+        assert r.status_code == 422 and "solo números" in r.json()["detail"], (malo, r.text)
+    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": " 0457 "})
+    assert r.status_code == 200 and r.json()["documento_numero"] == "0457"
+
+
+def test_ya_no_hay_inicio_de_descarga():
+    rid = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "9"}).json()["id"]
+    assert client.post(f"/api/recepciones/{rid}/inicio", json={"session_id": SESION}).status_code in (404, 405)
+    cerrada = client.post(f"/api/recepciones/{rid}/cerrar", json={"session_id": SESION}).json()
+    assert cerrada["estado"] == "cerrada" and cerrada["hora_inicio_descarga"] is None
 
 
 def test_hora_de_recepcion_futura_se_rechaza():
-    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-8", "hora_llegada": "23:59"})
+    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "8", "hora_llegada": "23:59"})
     if r.status_code == 422:  # salvo que la prueba corra justo a las 23:59
         assert "hora de recepción" in r.json()["detail"]
 

@@ -1,4 +1,4 @@
-from backend._cliente_pruebas import ClienteConSesion
+from backend._cliente_pruebas import ClienteConSesion, num
 
 from backend.database import get_connection, init_db
 from backend.main import ahora_iso, app
@@ -22,7 +22,7 @@ def _sesion_con_recepcion(session_id: str, usuario: str) -> int:
     conn.close()
     response = client.post(
         "/api/recepciones",
-        json={"session_id": session_id, "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "reporte", "documento_numero": f"F-{session_id}"},
+        json={"session_id": session_id, "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "reporte", "documento_numero": num(f"F-{session_id}")},
     )
     assert response.status_code == 200, response.text
     return response.json()["id"]
@@ -117,14 +117,10 @@ def test_entry_without_reception_is_rejected() -> None:
 def test_reception_times_and_close() -> None:
     rid = RECEPCIONES["session-a"]
     # no se puede abrir otra mientras haya una abierta, ni repetir documento del mismo proveedor
-    again = client.post("/api/recepciones", json={"session_id": "session-a", "proveedor": "OTRO", "documento_tipo": "reporte", "documento_numero": "G-1"})
+    again = client.post("/api/recepciones", json={"session_id": "session-a", "proveedor": "OTRO", "documento_tipo": "reporte", "documento_numero": num("G-1")})
     assert again.status_code == 409
-    dup = client.post("/api/recepciones", json={"session_id": "session-b", "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "reporte", "documento_numero": "F-session-a"})
+    dup = client.post("/api/recepciones", json={"session_id": "session-b", "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "reporte", "documento_numero": num("F-session-a")})
     assert dup.status_code == 409
-
-    started = client.post(f"/api/recepciones/{rid}/inicio", json={"session_id": "session-a"}).json()
-    assert started["hora_inicio_descarga"].endswith("-05:00")
-    assert started["inicio_automatico"] == 0
 
     saved = client.post(
         "/api/entries",
@@ -134,7 +130,8 @@ def test_reception_times_and_close() -> None:
 
     closed = client.post(f"/api/recepciones/{rid}/cerrar", json={"session_id": "session-a"}).json()
     assert closed["estado"] == "cerrada"
-    assert closed["hora_llegada"] <= closed["hora_inicio_descarga"] <= closed["hora_fin"]
+    assert closed["hora_llegada"] <= closed["hora_fin"]
+    assert closed["hora_inicio_descarga"] is None  # v3: ya no se marca el inicio de la descarga
     assert closed["ingresos_confirmados"] == 1
 
     after = client.post(
@@ -144,7 +141,7 @@ def test_reception_times_and_close() -> None:
     assert after.status_code == 422
 
 
-def test_pending_blocks_close_and_marks_start() -> None:
+def test_pending_blocks_close() -> None:
     rid = RECEPCIONES["session-b"]
     put = client.put(
         "/api/pending/1731300000000",
@@ -152,7 +149,7 @@ def test_pending_blocks_close_and_marks_start() -> None:
     )
     assert put.status_code == 200
     rec = client.get("/api/recepciones/abierta", params={"session_id": "session-b"}).json()
-    assert rec["hora_inicio_descarga"] is not None and rec["inicio_automatico"] == 1
+    assert rec["hora_inicio_descarga"] is None  # v3: el primer producto ya no marca un inicio
     blocked = client.post(f"/api/recepciones/{rid}/cerrar", json={"session_id": "session-b"})
     assert blocked.status_code == 422
 
