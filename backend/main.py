@@ -70,7 +70,7 @@ def hora_del_equipo(valor: str | None, *, no_antes_de: str | None = None, que: s
     if hora < ahora - timedelta(hours=24):
         raise HTTPException(status_code=422, detail=f"{que} enviada por el equipo tiene más de 24 horas.")
     if no_antes_de and hora < datetime.fromisoformat(no_antes_de):
-        raise HTTPException(status_code=422, detail=f"{que} no puede ser anterior a la llegada o al inicio de la descarga.")
+        raise HTTPException(status_code=422, detail=f"{que} no puede ser anterior a la hora de recepción o al inicio de la descarga.")
     return hora
 
 
@@ -200,9 +200,9 @@ class PendingPayload(BaseModel):
 class RecepcionPayload(BaseModel):
     session_id: str | None = None  # ya no se usa: la sesión viene en la cabecera
     proveedor: str
-    documento_tipo: str
+    documento_tipo: str = "reporte"  # v3: el documento de la recepción es siempre el reporte
     documento_numero: str
-    hora_llegada: str | None = None  # "HH:MM" de hoy; si no viene, la hora actual
+    hora_llegada: str | None = None  # "HH:MM" de hoy (hora de recepción); si no viene, la hora actual
     # P15: abierta sin conexión → hora completa del equipo (ISO con zona) y marca.
     hora_llegada_iso: str | None = None
     sin_conexion: bool = False
@@ -881,23 +881,24 @@ def abrir_recepcion(payload: RecepcionPayload) -> dict[str, Any]:
     documento_numero = (payload.documento_numero or "").strip()
     if not proveedor:
         raise HTTPException(status_code=422, detail="Falta el proveedor")
-    if documento_tipo not in {"factura", "guia"}:
-        raise HTTPException(status_code=422, detail="El documento debe ser factura o guía")
+    # v3: ya no se pide factura ni guía (la factura llega en físico); solo el número de reporte.
+    if documento_tipo != "reporte":
+        raise HTTPException(status_code=422, detail="El documento de la recepción es el número de reporte")
     if not documento_numero:
-        raise HTTPException(status_code=422, detail="Falta el número de la factura o guía")
+        raise HTTPException(status_code=422, detail="Falta el número de reporte")
 
     ahora = ahora_ec()
     llegada = ahora
     if payload.hora_llegada_iso:
-        llegada = hora_del_equipo(payload.hora_llegada_iso, que="La hora de llegada")
+        llegada = hora_del_equipo(payload.hora_llegada_iso, que="La hora de recepción")
     elif payload.hora_llegada:
         try:
             hh, mm = (int(x) for x in payload.hora_llegada.split(":")[:2])
             llegada = ahora.replace(hour=hh, minute=mm, second=0)
         except ValueError:
-            raise HTTPException(status_code=422, detail="Hora de llegada no válida")
+            raise HTTPException(status_code=422, detail="Hora de recepción no válida")
         if llegada > ahora:
-            raise HTTPException(status_code=422, detail="La hora de llegada no puede ser futura")
+            raise HTTPException(status_code=422, detail="La hora de recepción no puede ser futura")
 
     conn = get_connection()
     try:
@@ -912,8 +913,7 @@ def abrir_recepcion(payload: RecepcionPayload) -> dict[str, Any]:
             (proveedor, documento_tipo, documento_numero),
         ).fetchone()
         if repetida:
-            nombre_doc = "factura" if documento_tipo == "factura" else "guía"
-            raise HTTPException(status_code=409, detail=f"Ya existe una recepción con la {nombre_doc} {documento_numero} de este proveedor")
+            raise HTTPException(status_code=409, detail=f"Ya existe una recepción con el reporte {documento_numero} de este proveedor")
         cur = conn.execute(
             """
             INSERT INTO recepciones (proveedor, documento_tipo, documento_numero, hora_llegada,

@@ -29,7 +29,7 @@ def setup_function() -> None:
     )
     conn.commit()
     conn.close()
-    rec = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "factura", "documento_numero": "T-001"})
+    rec = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": "T-001"})
     RID["id"] = rec.json()["id"]
 
 

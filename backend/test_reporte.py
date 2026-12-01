@@ -1,0 +1,90 @@
+"""v3: la recepción pide solo el número de reporte (ya no factura ni guía)."""
+
+import sqlite3
+
+import backend.database as database
+from backend._cliente_pruebas import ClienteConSesion
+from backend.database import get_connection, init_db
+from backend.main import ahora_iso, app
+
+client = ClienteConSesion(app)
+SESION = "sesion-reporte"
+
+
+def setup_function() -> None:
+    init_db()
+    conn = get_connection()
+    for tabla in ("ingresos", "recepciones", "pendientes"):
+        conn.execute(f"DELETE FROM {tabla}")
+    conn.execute("INSERT OR REPLACE INTO sesiones (session_id, usuario_nombre, created_at) VALUES (?, 'Jose', ?)", (SESION, ahora_iso()))
+    conn.commit()
+    conn.close()
+
+
+def test_abre_con_numero_de_reporte_aunque_no_venga_el_tipo():
+    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-100"})
+    assert r.status_code == 200, r.text
+    assert r.json()["documento_tipo"] == "reporte" and r.json()["documento_numero"] == "R-100"
+
+
+def test_factura_y_guia_ya_no_se_aceptan():
+    for tipo in ("factura", "guia"):
+        r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": tipo, "documento_numero": "X-1"})
+        assert r.status_code == 422 and "reporte" in r.json()["detail"]
+
+
+def test_sin_numero_pide_el_reporte_y_no_se_repite():
+    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "  "})
+    assert r.status_code == 422 and r.json()["detail"] == "Falta el número de reporte"
+    assert client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-7"}).status_code == 200
+    client.post(f"/api/recepciones/{_abierta()}/cerrar", json={"session_id": SESION})
+    dup = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-7"})
+    assert dup.status_code == 409 and "reporte R-7" in dup.json()["detail"]
+
+
+def test_hora_de_recepcion_futura_se_rechaza():
+    r = client.post("/api/recepciones", json={"session_id": SESION, "proveedor": "VITA ALIMENTOS C.A", "documento_numero": "R-8", "hora_llegada": "23:59"})
+    if r.status_code == 422:  # salvo que la prueba corra justo a las 23:59
+        assert "hora de recepción" in r.json()["detail"]
+
+
+def _abierta() -> int:
+    conn = get_connection()
+    try:
+        return conn.execute("SELECT id FROM recepciones WHERE estado = 'abierta'").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_base_anterior_se_actualiza_sin_perder_datos(monkeypatch, tmp_path):
+    """Una base creada con la v2 (solo factura o guía) se rehace al arrancar y conserva todo."""
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "v2.db")
+    init_db()
+    conn = get_connection()
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'recepciones'").fetchone()[0]
+    vieja = sql.replace("'factura', 'guia', 'reporte'", "'factura', 'guia'").replace("CREATE TABLE recepciones", "CREATE TABLE r_vieja")
+    conn.execute("PRAGMA foreign_keys = OFF")
+    conn.executescript(f"{vieja}; DROP TABLE recepciones; ALTER TABLE r_vieja RENAME TO recepciones;")
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("INSERT INTO recepciones (id, proveedor, documento_tipo, documento_numero, hora_llegada, usuario_nombre, created_at) "
+                 "VALUES (5, 'LA FABRIL S.A.', 'factura', 'F-1', '2026-11-20T08:00:00-05:00', 'Jose', '2026-11-20T08:00:00-05:00')")
+    conn.commit()
+    try:
+        conn.execute("INSERT INTO recepciones (proveedor, documento_tipo, documento_numero, hora_llegada, usuario_nombre, created_at) "
+                     "VALUES ('X', 'reporte', 'R-1', 'h', 'Jose', 'h')")
+        raise AssertionError("la base vieja no debía aceptar 'reporte'")
+    except sqlite3.IntegrityError:
+        conn.rollback()
+    conn.close()
+
+    init_db()  # arranque con la v3
+    conn = get_connection()
+    try:
+        fila = conn.execute("SELECT id, documento_tipo, documento_numero FROM recepciones").fetchone()
+        assert tuple(fila) == (5, "factura", "F-1")  # lo anterior se conserva con su mismo id
+        conn.execute("INSERT INTO recepciones (proveedor, documento_tipo, documento_numero, hora_llegada, usuario_nombre, created_at) "
+                     "VALUES ('X', 'reporte', 'R-1', 'h', 'Jose', 'h')")
+        assert "sin_conexion" in {c[1] for c in conn.execute("PRAGMA table_info(recepciones)")}
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        conn.close()

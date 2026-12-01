@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import os
+import re
 import secrets
 import sqlite3
 from pathlib import Path
@@ -145,6 +146,8 @@ def init_db() -> dict[str, Any]:
     ensure_anulacion_y_auditoria(cursor)
     ensure_cuarentena_y_rechazo(cursor)
     ensure_sin_conexion(cursor)
+    ensure_documento_reporte(conn)
+    cursor = conn.cursor()
 
     ensure_claves_seguras(cursor)
     sincronizar_usuarios(cursor)
@@ -240,7 +243,7 @@ def ensure_recepciones(cursor: sqlite3.Cursor) -> None:
         CREATE TABLE IF NOT EXISTS recepciones (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             proveedor TEXT NOT NULL,
-            documento_tipo TEXT NOT NULL CHECK (documento_tipo IN ('factura', 'guia')),
+            documento_tipo TEXT NOT NULL CHECK (documento_tipo IN ('factura', 'guia', 'reporte')),
             documento_numero TEXT NOT NULL,
             hora_llegada TEXT NOT NULL,
             hora_inicio_descarga TEXT,
@@ -257,6 +260,40 @@ def ensure_recepciones(cursor: sqlite3.Cursor) -> None:
     columns = {row[1] for row in cursor.execute("PRAGMA table_info(ingresos)").fetchall()}
     if "recepcion_id" not in columns:
         cursor.execute("ALTER TABLE ingresos ADD COLUMN recepcion_id INTEGER REFERENCES recepciones(id)")
+
+
+def ensure_documento_reporte(conn: sqlite3.Connection) -> None:
+    """v3: el documento de la recepción pasa a ser el número de reporte.
+
+    Una base creada antes solo acepta 'factura' o 'guia' en recepciones.documento_tipo.
+    SQLite no deja cambiar esa regla, así que se rehace la tabla con las mismas columnas
+    y los mismos datos (lo ya registrado conserva su factura o guía).
+    """
+    fila = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'recepciones'").fetchone()
+    if not fila or "'reporte'" in fila[0]:
+        return
+    viejo = "CHECK (documento_tipo IN ('factura', 'guia'))"
+    if viejo not in fila[0]:
+        return  # forma desconocida: no se toca
+    nueva = fila[0].replace(viejo, "CHECK (documento_tipo IN ('factura', 'guia', 'reporte'))", 1)
+    nueva = re.sub(r'^CREATE TABLE\s+(["`\[]?)recepciones(["`\]]?)', "CREATE TABLE recepciones_v3", nueva, count=1)
+    if not nueva.startswith("CREATE TABLE recepciones_v3"):
+        return
+    columnas = ", ".join(f'"{c[1]}"' for c in conn.execute("PRAGMA table_info(recepciones)").fetchall())
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")  # los ingresos apuntan a recepciones(id); se mantienen los mismos id
+    try:
+        conn.execute("BEGIN")
+        conn.execute(nueva)
+        conn.execute(f"INSERT INTO recepciones_v3 ({columnas}) SELECT {columnas} FROM recepciones")
+        conn.execute("DROP TABLE recepciones")
+        conn.execute("ALTER TABLE recepciones_v3 RENAME TO recepciones")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def ensure_reglas_base(cursor: sqlite3.Cursor) -> None:

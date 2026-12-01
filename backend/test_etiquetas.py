@@ -21,7 +21,7 @@ def setup_function() -> None:
 
 def ingreso(nombre: str = "Jose") -> tuple[str, int]:
     sid = client.post("/api/login", json=entrar_json(nombre)).json()["session_id"]
-    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "factura", "documento_numero": f"ET-{nombre}"}).json()["id"]
+    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "VITA ALIMENTOS C.A", "documento_tipo": "reporte", "documento_numero": f"ET-{nombre}"}).json()["id"]
     r = client.post("/api/entries", json={
         "producto_id": 32, "cantidad_ingresada": 3, "lote": "L-ET", "fecha_caducidad": (date.today() + timedelta(days=90)).isoformat(),
         "estado_qc": "aprobado", "session_id": sid, "recepcion_id": rid,

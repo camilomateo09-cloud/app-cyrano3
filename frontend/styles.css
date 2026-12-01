@@ -1353,3 +1353,11 @@ tr.is-por-enviar td { background: #f3f6ff; }
 .voided-note { white-space: normal; overflow-wrap: anywhere; }
 /* P19: presentación en cada resultado de búsqueda (MT041 viene por unidad y por caja). */
 .autocomplete-item .item-pres { font-size: 0.8125rem; color: #14213d; line-height: 1.25; }
+
+/* v3: pestañas que esperan a que se abra la recepción */
+.tab.tab-locked,
+.tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+}

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261124-p19" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-v3b" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -72,15 +72,10 @@
             <input id="recProveedor" type="text" list="recProveedores" autocomplete="off" aria-required="true"
                    placeholder="Escribe para buscar el proveedor" />
             <datalist id="recProveedores"></datalist>
-            <label for="recDocNumero">Documento *</label>
-            <div class="doc-row">
-              <select id="recDocTipo" aria-label="Tipo de documento">
-                <option value="factura">Factura</option>
-                <option value="guia">Guía de remisión</option>
-              </select>
-              <input id="recDocNumero" type="text" placeholder="Número" autocomplete="off" aria-required="true" />
-            </div>
-            <label for="recLlegada">Hora de llegada del camión *</label>
+            <!-- v3: solo el número de reporte (ya no factura ni guía). -->
+            <label for="recDocNumero">Número de reporte *</label>
+            <input id="recDocNumero" type="text" placeholder="Número de reporte" autocomplete="off" aria-required="true" />
+            <label for="recLlegada">Hora de recepción *</label>
             <input id="recLlegada" type="time" aria-required="true" />
             <button id="openReceptionButton" type="button">Abrir recepción</button>
           </div>
@@ -93,7 +88,7 @@
             </div>
             <div class="reception-meta">
               <span id="recDocText"></span>
-              <span>Llegó <b id="recLlegadaText">--:--</b></span>
+              <span>Recepción <b id="recLlegadaText">--:--</b></span>
               <span>Descarga <b id="recInicioText">--:--</b></span>
               <span class="hidden">Fin <b id="recFinText">--:--</b></span>
             </div>
@@ -114,7 +109,7 @@
         </nav>
 
         <section id="scannerPanel" class="panel active">
-          <p class="need-reception">Primero abre una recepción (arriba): proveedor, factura o guía y hora de llegada.</p>
+          <p class="need-reception">Primero abre una recepción (arriba): proveedor, número de reporte y hora de recepción. Al tocar «Abrir recepción» se activa todo lo demás.</p>
           <!-- P04 / U9: un solo campo para escanear o buscar por nombre (antes dos formularios). -->
           <div class="scan-row">
             <label for="barcodeInput" class="sr-only">Código de barras o nombre del producto</label>
@@ -246,7 +241,7 @@
           <!-- P03: descarga de recepciones y productos para los KPI 1, 1b y 2. -->
           <div class="export-box">
             <h3>Exportar a Excel</h3>
-            <p class="export-help">Recepciones (horas de llegada, inicio y fin) y sus productos, por fecha de llegada.</p>
+            <p class="export-help">Recepciones (hora de recepción, inicio y fin) y sus productos, por fecha de recepción.</p>
             <div class="export-row">
               <div>
                 <label for="exportDesde">Desde</label>
@@ -321,6 +316,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261130-v3"></script>
+    <script src="/app.js?v=20261130-v3b"></script>
   </body>
 </html>

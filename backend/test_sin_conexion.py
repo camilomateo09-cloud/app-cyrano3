@@ -40,7 +40,7 @@ def test_recepcion_completa_sin_red_y_sincronizada_despues():
     sid = entrar()
     h = {m: hace(m) for m in (40, 35, 20, 10)}  # una sola lectura del reloj: si no, un cambio de segundo hace fallar la prueba
     # 1) abrir (en el equipo hace 40 min)
-    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "factura",
+    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
                                                "documento_numero": "SC-1", "hora_llegada_iso": h[40], "sin_conexion": True})
     assert r.status_code == 200, r.text
     rid = r.json()["id"]
@@ -72,7 +72,7 @@ def test_recepcion_completa_sin_red_y_sincronizada_despues():
 
 def test_reenviar_la_cola_no_duplica():
     sid = entrar()
-    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "factura",
+    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
                                                  "documento_numero": "SC-2", "hora_llegada_iso": hace(30), "sin_conexion": True}).json()["id"]
     linea = {"producto_id": 32, "cantidad_ingresada": 1, "lote": "LX", "fecha_caducidad": CAD, "estado_qc": "aprobado",
              "session_id": sid, "recepcion_id": rid, "linea_id": "sc-dup", "registrado_at": hace(25)}
@@ -83,7 +83,7 @@ def test_reenviar_la_cola_no_duplica():
     conn.close()
     assert n == 1
     # abrir dos veces la misma recepción: la segunda se rechaza (el equipo la toma como ya abierta)
-    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "factura",
+    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
                                                "documento_numero": "SC-2", "hora_llegada_iso": hace(30), "sin_conexion": True})
     assert r.status_code == 409
     assert client.get("/api/recepciones/abierta", params={"session_id": sid}).json()["id"] == rid
@@ -91,7 +91,7 @@ def test_reenviar_la_cola_no_duplica():
 
 def test_horas_del_equipo_que_no_se_aceptan():
     sid = entrar()
-    base = {"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "factura", "sin_conexion": True}
+    base = {"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte", "sin_conexion": True}
     futura = (datetime.now(EC) + timedelta(minutes=10)).isoformat()
     vieja = (datetime.now(EC) - timedelta(hours=30)).isoformat()
     sin_zona = datetime.now().replace(microsecond=0).isoformat()
@@ -109,7 +109,7 @@ def test_horas_del_equipo_que_no_se_aceptan():
 
 def test_en_linea_todo_sigue_igual():
     sid = entrar()
-    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "guia",
+    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
                                                "documento_numero": "EL-1", "hora_llegada": datetime.now(EC).strftime("%H:%M")})
     assert r.status_code == 200 and r.json()["sin_conexion"] == 0
     rid = r.json()["id"]
@@ -130,7 +130,7 @@ def test_catalogo_para_el_equipo_y_su_huella():
 def test_el_excel_marca_lo_registrado_sin_conexion():
     sid = entrar()
     llegada = hace(30)
-    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "factura",
+    rid = client.post("/api/recepciones", json={"session_id": sid, "proveedor": "LA FABRIL S.A.", "documento_tipo": "reporte",
                                                  "documento_numero": "SC-X", "hora_llegada_iso": llegada, "sin_conexion": True}).json()["id"]
     client.post("/api/entries/bulk", json={"session_id": sid, "entries": [{"producto_id": 32, "cantidad_ingresada": 1, "lote": "LZ",
                 "fecha_caducidad": CAD, "estado_qc": "aprobado", "session_id": sid, "recepcion_id": rid, "linea_id": "x1", "registrado_at": hace(20)}]})

@@ -24,7 +24,7 @@ def setup_function() -> None:
 
 def con_recepcion(proveedor: str, numero: str = "PV-1") -> str:
     sid = client.post("/api/login", json=entrar_json("Jose")).json()["session_id"]
-    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": proveedor, "documento_tipo": "factura", "documento_numero": numero})
+    r = client.post("/api/recepciones", json={"session_id": sid, "proveedor": proveedor, "documento_tipo": "reporte", "documento_numero": numero})
     assert r.status_code == 200, r.text
     return sid
 

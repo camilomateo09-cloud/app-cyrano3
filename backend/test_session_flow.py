@@ -22,7 +22,7 @@ def _sesion_con_recepcion(session_id: str, usuario: str) -> int:
     conn.close()
     response = client.post(
         "/api/recepciones",
-        json={"session_id": session_id, "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "factura", "documento_numero": f"F-{session_id}"},
+        json={"session_id": session_id, "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "reporte", "documento_numero": f"F-{session_id}"},
     )
     assert response.status_code == 200, response.text
     return response.json()["id"]
@@ -117,9 +117,9 @@ def test_entry_without_reception_is_rejected() -> None:
 def test_reception_times_and_close() -> None:
     rid = RECEPCIONES["session-a"]
     # no se puede abrir otra mientras haya una abierta, ni repetir documento del mismo proveedor
-    again = client.post("/api/recepciones", json={"session_id": "session-a", "proveedor": "OTRO", "documento_tipo": "guia", "documento_numero": "G-1"})
+    again = client.post("/api/recepciones", json={"session_id": "session-a", "proveedor": "OTRO", "documento_tipo": "reporte", "documento_numero": "G-1"})
     assert again.status_code == 409
-    dup = client.post("/api/recepciones", json={"session_id": "session-b", "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "factura", "documento_numero": "F-session-a"})
+    dup = client.post("/api/recepciones", json={"session_id": "session-b", "proveedor": "PROVEEDOR PRUEBA", "documento_tipo": "reporte", "documento_numero": "F-session-a"})
     assert dup.status_code == 409
 
     started = client.post(f"/api/recepciones/{rid}/inicio", json={"session_id": "session-a"}).json()

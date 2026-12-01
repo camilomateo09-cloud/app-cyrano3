@@ -68,7 +68,6 @@ const elements = {
   receptionOpen: document.getElementById("receptionOpen"),
   recProveedor: document.getElementById("recProveedor"),
   recProveedores: document.getElementById("recProveedores"),
-  recDocTipo: document.getElementById("recDocTipo"),
   recDocNumero: document.getElementById("recDocNumero"),
   recLlegada: document.getElementById("recLlegada"),
   openReceptionButton: document.getElementById("openReceptionButton"),
@@ -559,8 +558,8 @@ const AYUDAS = {
   usuario: "Tu nombre, como te lo dio el supervisor.",
   clave: "Los 6 números que te entregaron. No los compartas.",
   recProveedor: "Escribe parte del nombre y elige de la lista. Si no está, escríbelo completo.",
-  recDocNumero: "El número que está en la factura o en la guía de remisión.",
-  recLlegada: "La hora en que llegó el camión a la planta, no la hora en que empiezan a descargar.",
+  recDocNumero: "El número del reporte de esta recepción.",
+  recLlegada: "La hora en que se recibe al proveedor en la bodega. Se propone la hora actual.",
   barcodeInput: "Escanea la etiqueta. Si no tiene código, escribe parte del nombre.",
   scannerQty: "En la unidad del proveedor.",
   scannerLote: "Como está en la etiqueta o en la caja.",
@@ -885,7 +884,7 @@ function cerrarRecepcionSinConexion() {
   const descarga = minutesBetween(rec.hora_inicio_descarga || rec.hora_llegada, fin);
   state.reception = null;
   renderReception();
-  notify(`Recepción cerrada en este equipo a las ${hhmm(fin)}: ${rec.ingresos_confirmados || 0} producto(s), ${total} min desde la llegada (descarga ${descarga} min). Se envía sola cuando vuelva la red.`, "warn", { persist: true });
+  notify(`Recepción cerrada en este equipo a las ${hhmm(fin)}: ${rec.ingresos_confirmados || 0} producto(s), ${total} min desde la hora de recepción (descarga ${descarga} min). Se envía sola cuando vuelva la red.`, "warn", { persist: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -991,8 +990,22 @@ function nowHHMM() {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+// v3: las recepciones nuevas llevan número de reporte; las anteriores, factura o guía.
 function docLabel(tipo) {
-  return tipo === "guia" ? "Guía de remisión" : "Factura";
+  return { guia: "Guía de remisión", factura: "Factura" }[tipo] || "Reporte";
+}
+
+// v3: sin recepción abierta solo se usa «Recibir» (con el formulario de la recepción);
+// «Registrados» y «Etiquetas» se activan al tocar «Abrir recepción». «Administración» sigue disponible.
+const TABS_CON_RECEPCION = ["entriesPanel", "labelsPanel"];
+function lockTabsWithoutReception(sinRecepcion) {
+  document.querySelectorAll(".tab").forEach((tab) => {
+    const bloquear = sinRecepcion && TABS_CON_RECEPCION.includes(tab.dataset.target);
+    tab.disabled = bloquear;
+    tab.classList.toggle("tab-locked", bloquear);
+    tab.title = bloquear ? "Primero abre una recepción" : "";
+    if (bloquear && tab.classList.contains("active")) showTab("scannerPanel");
+  });
 }
 
 function receptionPending() {
@@ -1003,6 +1016,7 @@ function receptionPending() {
 function renderReception() {
   const rec = state.reception;
   document.body.classList.toggle("no-reception", !rec);
+  lockTabsWithoutReception(!rec);
   elements.receptionCard.classList.toggle("is-open", Boolean(rec));
   elements.receptionNew.classList.toggle("hidden", Boolean(rec));
   elements.receptionOpen.classList.toggle("hidden", !rec);
@@ -1058,9 +1072,9 @@ async function openReception() {
   const numero = elements.recDocNumero.value.trim();
   const llegada = elements.recLlegada.value;
   if (!proveedor) { markInvalid(elements.recProveedor, "Falta el proveedor."); return; }
-  if (!numero) { markInvalid(elements.recDocNumero, `Falta el número de la ${elements.recDocTipo.value === "guia" ? "guía" : "factura"}.`); return; }
-  if (!llegada) { markInvalid(elements.recLlegada, "Falta la hora de llegada del camión."); return; }
-  if (llegada > nowHHMM()) { markInvalid(elements.recLlegada, "La hora de llegada no puede ser futura."); return; }
+  if (!numero) { markInvalid(elements.recDocNumero, "Falta el número de reporte."); return; }
+  if (!llegada) { markInvalid(elements.recLlegada, "Falta la hora de recepción."); return; }
+  if (llegada > nowHHMM()) { markInvalid(elements.recLlegada, "La hora de recepción no puede ser futura."); return; }
 
   const known = state.providerNames.some((name) => name.toLowerCase() === proveedor.toLowerCase());
   if (state.providerNames.length && !known) {
@@ -1075,7 +1089,7 @@ async function openReception() {
     if (choice !== "use") { elements.recProveedor.focus(); return; }
   }
 
-  const datosRecepcion = { proveedor, documento_tipo: elements.recDocTipo.value, documento_numero: numero, llegada };
+  const datosRecepcion = { proveedor, documento_tipo: "reporte", documento_numero: numero, llegada };
   if (debeEncolar()) { abrirRecepcionSinConexion(datosRecepcion); return; }
   try {
     const response = await withBusy(elements.openReceptionButton, "Abriendo…", () => apiFetch("/api/recepciones", {
@@ -1084,7 +1098,7 @@ async function openReception() {
       body: JSON.stringify({
         session_id: state.sessionId,
         proveedor,
-        documento_tipo: elements.recDocTipo.value,
+        documento_tipo: "reporte",
         documento_numero: numero,
         hora_llegada: llegada,
       }),
@@ -1165,7 +1179,7 @@ async function closeReception() {
     const descarga = minutesBetween(data.hora_inicio_descarga, data.hora_fin);
     state.reception = null;
     renderReception();
-    notify(`Recepción cerrada a las ${hhmm(data.hora_fin)}: ${data.ingresos_confirmados} producto(s), ${total} min desde la llegada (descarga ${descarga} min).`, "ok", { persist: true });
+    notify(`Recepción cerrada a las ${hhmm(data.hora_fin)}: ${data.ingresos_confirmados} producto(s), ${total} min desde la hora de recepción (descarga ${descarga} min).`, "ok", { persist: true });
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (error) {
     if (error.offline) { cerrarRecepcionSinConexion(); return; }
@@ -1256,6 +1270,7 @@ async function enterApp({ restored = false } = {}) {
       : "Esta parte es solo para el administrador.";
     elements.loginSection.classList.add("hidden");
     elements.mainSection.classList.remove("hidden");
+    showTab("scannerPanel"); // v3: al entrar siempre se empieza en «Recibir», aunque antes se dejara otra pestaña
     elements.loginMessage.textContent = "";
     clearStatus();
     // P15: lo guardado en este equipo (recepción, pendientes y cambios por enviar).
@@ -1588,7 +1603,7 @@ function renderProductCard(container, product, isBarcode) {
 
 async function saveEntry(type) {
   if (!state.reception) {
-    notify("Primero abre una recepción: proveedor, factura o guía y hora de llegada.", "error");
+    notify("Primero abre una recepción: proveedor, número de reporte y hora de recepción.", "error");
     scrollBelowStatus(elements.receptionCard);
     return;
   }
