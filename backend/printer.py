@@ -62,6 +62,12 @@ def label_size() -> dict[str, float | int]:
             "dpi": 203, "impresora": "Zebra ZD230"}
 
 
+def _ancho_code128(datos: str, modulo: int) -> int:
+    """Ancho en puntos de un Code 128 subconjunto B (el que usa ^BC sin modo):
+    inicio + 11 módulos por carácter + verificación + fin (13)."""
+    return (11 * (len(datos) + 2) + 13) * modulo
+
+
 def build_label_zpl(
     codigo: str,
     nombre: str,
@@ -69,16 +75,17 @@ def build_label_zpl(
     fecha_caducidad: str,
     cantidad: int = 1,
     aviso: str = "",
+    usuario: str = "",
 ) -> str:
-    """Genera el ZPL de una etiqueta del tamaño del rollo: nombre (hasta 2 líneas), código,
-    lote, caducidad, código de barras Code 128 del código Cyrano y, si hay, el aviso de cuarentena.
+    """Genera el ZPL de una etiqueta del tamaño del rollo, todo centrado:
+    nombre (hasta 2 líneas), código y lote, caducidad y quién recibió, código de barras
+    Code 128 del código Cyrano y, si hay, la franja de cuarentena.
     `cantidad` controla cuántas copias imprime la Zebra (^PQ).
     """
     tam = label_size()
     w, h = int(tam["ancho_puntos"]), int(tam["alto_puntos"])
     sx, sy = w / _BASE_ANCHO, h / _BASE_ALTO
     sf = min(sx, sy)
-    X = lambda v: round(v * sx)  # noqa: E731
     Y = lambda v: round(v * sy)  # noqa: E731
     F = lambda v: max(14, round(v * sf))  # noqa: E731
 
@@ -86,21 +93,35 @@ def build_label_zpl(
     nombre_txt = _zpl_sanitize(nombre)[:90]
     lote_txt = _zpl_sanitize(lote)
     fecha_txt = _zpl_sanitize(fecha_caducidad)
+    usuario_txt = _zpl_sanitize(usuario)[:30]
     copias = max(1, min(50, int(cantidad or 1)))
     aviso_txt = _zpl_sanitize(aviso)[:30]
-    margen, util = X(20), w - 2 * X(20)
+    margen = round(20 * sx)
+    util = w - 2 * margen
+
+    # Código de barras centrado: se calcula su ancho y se pone en la mitad; si no cabe con
+    # módulo 3, se usa 2 (o 1).
     modulo = 3 if sf >= 0.9 else 2
+    while modulo > 1 and _ancho_code128(codigo_txt, modulo) > util:
+        modulo -= 1
+    x_barras = max(margen, (w - _ancho_code128(codigo_txt, modulo)) // 2)
+    alto_barras = Y(85 if aviso_txt else 105)
+
+    def centrado(y: int, fuente: int, texto: str, lineas: int = 1) -> str:
+        return f"^FO{margen},{Y(y)}^FB{util},{lineas},0,C^A0N,{F(fuente)},{F(fuente)}^FD{texto}^FS"
+
+    linea2 = f"Código: {codigo_txt}   Lote: {lote_txt}"
+    linea3 = f"Vence: {fecha_txt}" + (f"   Recibió: {usuario_txt}" if usuario_txt else "")
     lineas = [
         "^XA",
         "^CI28",                       # UTF-8 (acentos)
         f"^PW{w}",                     # ancho de impresión en puntos
         f"^LL{h}",                     # largo de la etiqueta en puntos
         "^LH0,0",
-        f"^FO{margen},{Y(18)}^FB{util},2,0,L^A0N,{F(30)},{F(30)}^FD{nombre_txt}^FS",
-        f"^FO{margen},{Y(88)}^A0N,{F(30)},{F(30)}^FDCodigo: {codigo_txt}^FS",
-        f"^FO{X(430)},{Y(88)}^A0N,{F(30)},{F(30)}^FDLote: {lote_txt}^FS",
-        f"^FO{margen},{Y(126)}^A0N,{F(28)},{F(28)}^FDVence: {fecha_txt}^FS",
-        f"^FO{margen},{Y(170)}^BY{modulo}^BCN,{Y(100 if not aviso_txt else 90)},Y,N,N^FD{codigo_txt}^FS",
+        centrado(16, 30, nombre_txt, 2),
+        centrado(86, 28, linea2),
+        centrado(122, 28, linea3),
+        f"^FO{x_barras},{Y(166)}^BY{modulo}^BCN,{alto_barras},Y,N,N^FD{codigo_txt}^FS",
     ]
     if aviso_txt:  # P16: franja en negativo al pie, a todo el ancho
         lineas.append(f"^FO{margen},{Y(345)}^GB{util},{Y(56)},{Y(56)}^FS")

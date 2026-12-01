@@ -2014,10 +2014,9 @@ function labelPreviewHtml(entry) {
     <figure class="zebra-preview">
       <div class="zebra-label" style="--w:${f.ancho_mm};--h:${f.alto_mm}">
         <div class="zl-name">${escapeHtml(entry.nombre_producto || "")}</div>
-        <div class="zl-code">Codigo: ${escapeHtml(entry.codigo_cyrano || "")}</div>
-        <div class="zl-lote">Lote: ${escapeHtml(entry.lote || "")}</div>
-        <div class="zl-vence">Vence: ${escapeHtml(entry.fecha_caducidad || "")}</div>
-        <svg class="zl-barcode${cuarentena ? " zl-short" : ""}" data-code="${escapeHtml(entry.codigo_cyrano || "")}"></svg>
+        <div class="zl-line zl-l2">Código: ${escapeHtml(entry.codigo_cyrano || "")}&nbsp;&nbsp;&nbsp;Lote: ${escapeHtml(entry.lote || "")}</div>
+        <div class="zl-line zl-l3">Vence: ${escapeHtml(entry.fecha_caducidad || "")}${entry.usuario_nombre ? `&nbsp;&nbsp;&nbsp;Recibió: ${escapeHtml(entry.usuario_nombre)}` : ""}</div>
+        <div class="zl-bars"><svg class="zl-barcode${cuarentena ? " zl-short" : ""}" data-code="${escapeHtml(entry.codigo_cyrano || "")}"></svg></div>
         ${cuarentena ? '<div class="zl-aviso">EN CUARENTENA - NO USAR</div>' : ""}
       </div>
       <figcaption>Así sale en la ${escapeHtml(f.impresora)} · ${fmtNum(f.ancho_mm)} × ${fmtNum(f.alto_mm)} mm</figcaption>
@@ -2029,11 +2028,11 @@ function drawLabelBarcodes(root) {
     const code = svgEl.getAttribute("data-code");
     if (!code || svgEl.dataset.drawn) return;
     try {
-      // Como en el ZPL: Code 128, módulo de 3 puntos, alto 100 (90 con aviso), con texto debajo.
-      JsBarcode(svgEl, code, { format: "CODE128", width: 3, height: svgEl.classList.contains("zl-short") ? 90 : 100,
+      // Como en el ZPL: Code 128 (subconjunto B), módulo de 3 puntos, alto 105 (85 con aviso), número debajo.
+      JsBarcode(svgEl, code, { format: "CODE128B", width: 3, height: svgEl.classList.contains("zl-short") ? 85 : 105,
         displayValue: true, fontSize: 26, margin: 0, textMargin: 2 });
       const ancho = Number(svgEl.getAttribute("width")) || 300;
-      svgEl.style.width = `${Math.min(95, (ancho / 812) * 100)}%`;
+      svgEl.style.width = `${Math.min(100, (ancho / 772) * 100)}%`; // 772 = ancho útil del ZPL (812 − 2 × 20)
       svgEl.style.height = "auto";
       svgEl.dataset.drawn = "1";
     } catch (error) { /* código que Code 128 no acepta: se ve sin barras */ }

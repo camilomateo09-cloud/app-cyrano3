@@ -1299,6 +1299,7 @@ def print_label(payload: PrintLabelPayload) -> dict[str, Any]:
         fecha_caducidad=entry["fecha_caducidad"],
         cantidad=cantidad,
         aviso="EN CUARENTENA - NO USAR" if entry["estado_qc"] == "cuarentena" else "",
+        usuario=entry["usuario_nombre"] or "",  # v3: quién recibió el producto
     )
     info = printer_info()
 

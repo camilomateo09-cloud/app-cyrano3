@@ -84,3 +84,19 @@ def test_otro_operador_no_imprime_lo_ajeno_y_rechazado_no_se_etiqueta(monkeypatc
     sid, rech = _producto("David", "803", estado="rechazado")
     r = client.post("/api/print/label", json={"entry_id": rech}, headers={"X-Session-Id": sid})
     assert r.status_code == 422 and "rechazado" in r.json()["detail"]
+
+
+def test_etiqueta_centrada_y_con_quien_recibio(monkeypatch):
+    from backend.printer import build_label_zpl
+    zpl = build_label_zpl("MT041", "ACEITE DESMOLDANTE", "L-1", "2027-05-31", 1, usuario="Jose")
+    assert "Recibió: Jose" in zpl
+    assert zpl.count(",0,C^") == 3  # nombre, código/lote y caducidad/usuario centrados
+    # el código de barras queda en la mitad: (812 − ancho) / 2, con Code 128 B de 5 caracteres y módulo 3
+    ancho = (11 * (5 + 2) + 13) * 3
+    assert f"^FO{(812 - ancho) // 2},166^BY3" in zpl
+    enviados = []
+    monkeypatch.setattr(main, "send_zpl", lambda z: enviados.append(z))
+    sid, eid = _producto("David", "804")
+    assert client.post("/api/print/label", json={"entry_id": eid}, headers={"X-Session-Id": sid}).status_code == 200
+    assert "Recibió: David" in enviados[0]
+

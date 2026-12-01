@@ -1399,11 +1399,12 @@ tr.is-por-enviar td { background: #f3f6ff; }
   font-family: "Arial Narrow", Arial, sans-serif;
   line-height: 1.1;
 }
-/* posiciones = puntos del ZPL / 812 (ancho) y / 406 (alto) */
-.zebra-label > * { position: absolute; margin: 0; white-space: nowrap; }
-.zl-name { left: 2.46%; top: 4.43%; width: 95%; font-size: 3.69cqw; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.zl-code { left: 2.46%; top: 21.67%; font-size: 3.69cqw; }
-.zl-lote { left: 52.96%; top: 21.67%; font-size: 3.69cqw; }
-.zl-vence { left: 2.46%; top: 31.03%; font-size: 3.45cqw; }
-.zl-barcode { left: 2.46%; top: 41.87%; }
-.zl-aviso { left: 2.46%; right: 2.46%; top: 84.98%; height: 13.79%; background: #000; color: #fff; font-weight: 700; font-size: 4.68cqw; display: flex; align-items: center; justify-content: center; }
+/* posiciones = puntos del ZPL / 812 (ancho) y / 406 (alto); todo centrado como el ZPL (^FB…C) */
+.zebra-label > * { position: absolute; margin: 0; white-space: nowrap; left: 2.46%; right: 2.46%; text-align: center; }
+.zl-name { top: 3.94%; font-size: 3.69cqw; font-weight: 700; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.0; }
+.zl-line { font-size: 3.45cqw; }
+.zl-l2 { top: 21.18%; }
+.zl-l3 { top: 30.05%; }
+.zl-bars { top: 40.89%; }
+.zl-bars .zl-barcode { display: inline-block; vertical-align: top; }
+.zl-aviso { top: 84.98%; height: 13.79%; background: #000; color: #fff; font-weight: 700; font-size: 4.68cqw; display: flex; align-items: center; justify-content: center; }
