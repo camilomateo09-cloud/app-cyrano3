@@ -2688,6 +2688,26 @@ function attachEvents() {
 
 attachEvents();
 // P15: la app abre aunque se recargue sin red (solo en https o en localhost: así lo exige el navegador).
+// v3 · PWA: el navegador avisa que la app se puede instalar; se guarda el aviso y se muestra el botón.
+let avisoInstalar = null;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  avisoInstalar = event;
+  document.getElementById("installButton")?.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  avisoInstalar = null;
+  document.getElementById("installButton")?.classList.add("hidden");
+  notify("La app quedó instalada: ábrela desde su ícono «Cyrano Recepción».", "ok");
+});
+document.getElementById("installButton")?.addEventListener("click", async () => {
+  if (!avisoInstalar) return;
+  avisoInstalar.prompt();
+  await avisoInstalar.userChoice.catch(() => null);
+  avisoInstalar = null;
+  document.getElementById("installButton")?.classList.add("hidden");
+});
+
 if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {
   navigator.serviceWorker.register("/sw.js").catch(() => { /* sin service worker, la app funciona igual con red */ });
 }

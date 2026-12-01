@@ -3,7 +3,7 @@
  * se guarda una copia; sin red se usa la copia. Las llamadas a /api nunca se guardan
  * (lo hecho sin conexión lo maneja app.js con su cola).
  */
-const CACHE = "cyrano-app-v2";
+const CACHE = "cyrano-app-v3"; // v3: PWA (manifiesto e íconos)
 
 // Guarda la página y todo lo que ella carga (app.js, offline.js, styles.css, JsBarcode…),
 // con su versión (?v=…), leyendo la página misma: así no hay que tocar este archivo en cada cambio.
@@ -13,6 +13,8 @@ async function guardarApp() {
   const html = await pagina.clone().text();
   await cache.put("/", pagina);
   const archivos = [...html.matchAll(/(?:src|href)="(\/[^"#]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("/api/"));
+  // v3: también el ícono grande, que solo aparece dentro del manifiesto.
+  archivos.push("/icons/icono-512.png", "/icons/icono-maskable-512.png");
   await Promise.all(archivos.map((u) => fetch(u, { cache: "no-store" }).then((r) => (r.ok ? cache.put(u, r) : null)).catch(() => null)));
 }
 

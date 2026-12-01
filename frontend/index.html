@@ -4,7 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261201-v3j" />
+    <!-- v3: PWA (aplicación web progresiva): se instala en el EDA52 con su ícono y abre a pantalla completa. -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#14213d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Cyrano Recepción" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icono-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/styles.css?v=20261201-v3k" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -60,6 +69,8 @@
           <button id="loginButton" type="submit">Entrar</button>
         </form>
         <p id="loginMessage" class="message" role="alert"></p>
+        <!-- v3: aparece solo si el navegador permite instalar la app y todavía no está instalada. -->
+        <button id="installButton" type="button" class="btn-outline install-button hidden">Instalar la app en este equipo</button>
       </section>
 
       <section id="mainSection" class="hidden">
@@ -310,6 +321,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261201-v3j"></script>
+    <script src="/app.js?v=20261201-v3k"></script>
   </body>
 </html>
