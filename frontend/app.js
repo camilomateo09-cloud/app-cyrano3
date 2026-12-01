@@ -35,11 +35,7 @@ const elements = {
   printTestMode: document.getElementById("printTestMode"),
   printerConfig: document.getElementById("printerConfig"),
   zplPreview: document.getElementById("zplPreview"),
-  printLabelsButton: document.getElementById("printLabelsButton"),
-  previewLabelsButton: document.getElementById("previewLabelsButton"),
-  closePreviewButton: document.getElementById("closePreviewButton"),
   bulkButton: document.getElementById("bulkButton"),
-  labelPreviewContainer: document.getElementById("labelPreviewContainer"),
   pendingEntries: document.getElementById("pendingEntries"),
   entriesTableBody: document.getElementById("entriesTableBody"),
   adminTab: document.getElementById("adminTab"),
@@ -1243,6 +1239,7 @@ async function enterApp({ restored = false } = {}) {
     await loadProviderList();
     await loadEntries();
     await loadPrinterConfig().catch(() => {});
+    loadLabelFormat(); // v3: tamaño de la etiqueta de la Zebra para la vista previa
     if (state.isAdmin && connection.online) {
       await loadAdminSummary().catch(() => {});
     }
@@ -1998,90 +1995,58 @@ function updateActionBar() {
   elements.confirmBarButton.textContent = `Confirmar ${pend} ingreso(s)`;
 }
 
-// v3: hoja A4 con las etiquetas de los productos que faltan, con la cantidad escrita en cada uno.
-function pendingLabelEntries() {
-  return labelableEntries().filter((entry) => !entry.etiqueta_impresa_at);
-}
-
-function labelCopies(entry) {
-  const value = Number(document.getElementById(`labelQty-${entry.id}`)?.value);
-  return Number.isInteger(value) && value >= 1 && value <= 50 ? value : suggestedLabels(entry);
-}
-
-function buildLabelMarkup(entries) {
-  return entries.map((entry) => {
-    const copies = labelCopies(entry);
-    const codeValue = entry.codigo_barra || entry.codigo_cyrano || "CYRANO";
-    const cuarentena = (entry.estado_qc || "").toLowerCase() === "cuarentena" ? '<p class="label-warn">EN CUARENTENA · NO USAR</p>' : "";
-    return Array.from({ length: copies }, () => `
-        <div class="label-card">
-          <h3>${escapeHtml(entry.nombre_producto)}</h3>
-          <p>${escapeHtml(entry.codigo_cyrano)} · Lote ${escapeHtml(entry.lote || "—")} · Vence ${escapeHtml(entry.fecha_caducidad || "—")}</p>
-          ${cuarentena}
-          <svg class="barcode" data-code="${escapeHtml(codeValue)}"></svg>
-        </div>`).join("");
-  }).join("");
-}
-
-function renderPreview() {
-  const entries = pendingLabelEntries();
-  if (!entries.length) {
-    notify("No hay productos con etiquetas por imprimir.", "warn");
-    closePreview();
-    return;
-  }
-  elements.labelPreviewContainer.classList.remove("hidden");
-  elements.closePreviewButton.classList.remove("hidden");
-  elements.labelPreviewContainer.innerHTML = `<div class="preview-sheet">${buildLabelMarkup(entries)}</div>`;
-  window.setTimeout(() => {
-    elements.labelPreviewContainer.querySelectorAll(".barcode").forEach((el) => {
-      const code = el.getAttribute("data-code");
-      if (code) JsBarcode(el, code, { format: "CODE128", displayValue: true });
-    });
-  }, 50);
-}
-
-async function openPrintView() {
-  const entries = pendingLabelEntries();
-  if (!entries.length) {
-    notify("No hay productos con etiquetas por imprimir.", "warn");
-    return;
-  }
-  const labels = buildLabelMarkup(entries);
-  const printWindow = window.open("", "_blank", "width=900,height=700");
-  if (!printWindow) {
-    notify("El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes e intenta de nuevo.", "error");
-    return;
-  }
-  printWindow.document.write(`<!DOCTYPE html><html><head><title>Etiquetas</title><style>body{font-family:Arial;padding:20px}.label-card{border:1px solid #000;padding:10px;margin:10px;display:inline-block;width:220px;text-align:center;vertical-align:top}.label-card h3{font-size:14px;margin:0 0 4px}.label-card p{font-size:11px;margin:2px 0}.label-warn{font-weight:bold}.barcode{width:180px;height:60px}</style><script src="${location.origin}/vendor/JsBarcode.all.min.js"></script></head><body><div class="label-page">${labels}</div><script>setTimeout(()=>{document.querySelectorAll('.barcode').forEach((el)=>{JsBarcode(el, el.getAttribute('data-code'), {format:'CODE128', displayValue:true});});window.print();}, 150);</script></body></html>`);
-  printWindow.document.close();
-  printWindow.focus();
-  // Después de imprimir (o cancelar), se pregunta si salió bien: solo entonces quedan como impresos.
-  const total = entries.reduce((sum, entry) => sum + labelCopies(entry), 0);
-  const choice = await askDialog({
-    title: "¿Salieron bien las etiquetas?",
-    text: `${total} etiqueta(s) de ${entries.length} producto(s). Si las imprimiste y salieron bien, esos productos quedan como «Ya se imprimió» y no se pueden volver a imprimir.`,
-    actions: [
-      { label: "Sí, salieron bien", value: "ok" },
-      { label: "No / no imprimí", value: "cancel", variant: "link" },
-    ],
-  });
-  if (choice !== "ok") return;
+// v3: vista previa de la etiqueta de la Zebra, con la misma proporción y distribución que el ZPL
+// (diseño en 812 × 406 puntos = 4 × 2" a 203 dpi, escalado al tamaño del rollo).
+state.labelFormat = { ancho_mm: 101.6, alto_mm: 50.8, impresora: "Zebra ZD230" };
+async function loadLabelFormat() {
   try {
-    const response = await apiFetch("/api/etiquetas/hoja", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entries: entries.map((entry) => ({ entry_id: entry.id, cantidad: labelCopies(entry) })) }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "No se pudo guardar que se imprimieron.");
-    const omitidos = (data.omitidos || []).length;
-    notify(`${data.message}${omitidos ? ` ${omitidos} no se marcaron (${data.omitidos[0].motivo}).` : ""}`, omitidos ? "warn" : "ok", { persist: Boolean(omitidos) });
-    closePreview();
-    await loadEntries();
-  } catch (error) {
-    notify(error.message, "error");
-  }
+    const response = await apiFetch("/api/etiquetas/formato");
+    if (response.ok) state.labelFormat = await response.json();
+  } catch (error) { /* sin red se usa el tamaño por defecto */ }
+  const texto = document.getElementById("labelSizeText");
+  if (texto) texto.textContent = `${fmtNum(state.labelFormat.ancho_mm)} × ${fmtNum(state.labelFormat.alto_mm)} mm`;
+}
+
+function labelPreviewHtml(entry) {
+  const f = state.labelFormat;
+  const cuarentena = (entry.estado_qc || "").toLowerCase() === "cuarentena";
+  return `
+    <figure class="zebra-preview">
+      <div class="zebra-label" style="--w:${f.ancho_mm};--h:${f.alto_mm}">
+        <div class="zl-name">${escapeHtml(entry.nombre_producto || "")}</div>
+        <div class="zl-code">Codigo: ${escapeHtml(entry.codigo_cyrano || "")}</div>
+        <div class="zl-lote">Lote: ${escapeHtml(entry.lote || "")}</div>
+        <div class="zl-vence">Vence: ${escapeHtml(entry.fecha_caducidad || "")}</div>
+        <svg class="zl-barcode${cuarentena ? " zl-short" : ""}" data-code="${escapeHtml(entry.codigo_cyrano || "")}"></svg>
+        ${cuarentena ? '<div class="zl-aviso">EN CUARENTENA - NO USAR</div>' : ""}
+      </div>
+      <figcaption>Así sale en la ${escapeHtml(f.impresora)} · ${fmtNum(f.ancho_mm)} × ${fmtNum(f.alto_mm)} mm</figcaption>
+    </figure>`;
+}
+
+function drawLabelBarcodes(root) {
+  root.querySelectorAll(".zl-barcode").forEach((svgEl) => {
+    const code = svgEl.getAttribute("data-code");
+    if (!code || svgEl.dataset.drawn) return;
+    try {
+      // Como en el ZPL: Code 128, módulo de 3 puntos, alto 100 (90 con aviso), con texto debajo.
+      JsBarcode(svgEl, code, { format: "CODE128", width: 3, height: svgEl.classList.contains("zl-short") ? 90 : 100,
+        displayValue: true, fontSize: 26, margin: 0, textMargin: 2 });
+      const ancho = Number(svgEl.getAttribute("width")) || 300;
+      svgEl.style.width = `${Math.min(95, (ancho / 812) * 100)}%`;
+      svgEl.style.height = "auto";
+      svgEl.dataset.drawn = "1";
+    } catch (error) { /* código que Code 128 no acepta: se ve sin barras */ }
+  });
+}
+
+function toggleLabelPreview(button) {
+  const item = button.closest(".label-item");
+  const box = item.querySelector(".label-preview-box");
+  const abrir = box.classList.contains("hidden");
+  box.classList.toggle("hidden", !abrir);
+  button.textContent = abrir ? "Ocultar etiqueta" : "Ver etiqueta";
+  if (abrir) drawLabelBarcodes(box);
 }
 
 async function bulkSave() {
@@ -2313,11 +2278,6 @@ async function refreshAdminData() {
   await loadAdminSummary();
 }
 
-function closePreview() {
-  elements.labelPreviewContainer.classList.add("hidden");
-  elements.closePreviewButton.classList.add("hidden");
-  elements.labelPreviewContainer.innerHTML = "";
-}
 
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (ch) => (
@@ -2353,9 +2313,8 @@ function suggestedLabels(entry) {
 }
 
 function labelStamp(entry) {
-  const medio = entry.etiqueta_medio === "zebra" ? "en la Zebra" : "en hoja A4";
   const n = entry.etiqueta_cantidad ? `${entry.etiqueta_cantidad} etiqueta(s) ` : "";
-  return `Ya se imprimió: ${n}${medio}, ${hhmm(entry.etiqueta_impresa_at)} · ${entry.etiqueta_impresa_por || ""}`;
+  return `Ya se imprimió: ${n}en la Zebra, ${hhmm(entry.etiqueta_impresa_at)} · ${entry.etiqueta_impresa_por || ""}`;
 }
 
 function renderLabels() {
@@ -2388,6 +2347,8 @@ function renderLabels() {
           <input id="labelQty-${id}" type="number" inputmode="numeric" min="1" max="50" step="1" value="${suggestedLabels(entry)}" />
           <button type="button" class="print-button" data-print="${id}">${ICONS.print} Imprimir</button>
         </div>
+        <button type="button" class="link-button label-preview-toggle">Ver etiqueta</button>
+        <div class="label-preview-box hidden">${labelPreviewHtml(entry)}</div>
       </li>`;
     }),
     ...sinConfirmar.map((entry) => `
@@ -2399,6 +2360,8 @@ function renderLabels() {
       <li class="label-item label-done">
         ${info(entry)}
         <p class="label-note label-ok">${ICONS.ok} ${escapeHtml(labelStamp(entry))}</p>
+        <button type="button" class="link-button label-preview-toggle">Ver etiqueta</button>
+        <div class="label-preview-box hidden">${labelPreviewHtml(entry)}</div>
       </li>`),
   ].join("");
   list.querySelectorAll("[data-print]").forEach((button) => {
@@ -2407,6 +2370,7 @@ function renderLabels() {
       printLabel(Number(button.dataset.print), input, button);
     });
   });
+  list.querySelectorAll(".label-preview-toggle").forEach((button) => button.addEventListener("click", () => toggleLabelPreview(button)));
 }
 
 // Imprime las etiquetas de un ingreso en la Zebra.
@@ -2634,9 +2598,6 @@ function attachEvents() {
     const limpio = elements.recDocNumero.value.replace(/\D+/g, "");
     if (limpio !== elements.recDocNumero.value) elements.recDocNumero.value = limpio;
   });
-  elements.printLabelsButton.addEventListener("click", openPrintView);
-  elements.previewLabelsButton.addEventListener("click", renderPreview);
-  elements.closePreviewButton.addEventListener("click", closePreview);
   elements.bulkButton.addEventListener("click", bulkSave);
   elements.adminUserFilter.addEventListener("change", loadAdminSummary);
   setupFieldHelp(); // P12

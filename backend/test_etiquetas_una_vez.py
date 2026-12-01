@@ -1,4 +1,4 @@
-"""v3: las etiquetas de cada producto se imprimen una sola vez (Zebra u hoja A4)."""
+"""v3: las etiquetas se imprimen solo en la Zebra ZD230, del tamaño del rollo, una sola vez por producto."""
 
 from datetime import date, timedelta
 
@@ -57,20 +57,30 @@ def test_si_la_zebra_falla_se_puede_intentar_de_nuevo(monkeypatch):
     assert client.post("/api/print/label", json={"entry_id": eid}, headers={"X-Session-Id": sid}).status_code == 200
 
 
-def test_hoja_a4_marca_y_no_repite():
-    sid, eid = _producto()
-    r = client.post("/api/etiquetas/hoja", json={"entries": [{"entry_id": eid, "cantidad": 3}]}, headers={"X-Session-Id": sid})
-    assert r.status_code == 200 and [m["entry_id"] for m in r.json()["marcados"]] == [eid]
-    again = client.post("/api/etiquetas/hoja", json={"entries": [{"entry_id": eid, "cantidad": 3}]}, headers={"X-Session-Id": sid}).json()
-    assert again["marcados"] == [] and "ya se imprimieron" in again["omitidos"][0]["motivo"]
-    assert client.post("/api/print/label", json={"entry_id": eid}, headers={"X-Session-Id": sid}).status_code == 409
+def test_no_hay_hoja_a4_y_el_formato_es_el_de_la_zebra():
+    sid, _ = _producto()
+    assert client.post("/api/etiquetas/hoja", json={"entries": []}, headers={"X-Session-Id": sid}).status_code in (404, 405)
+    f = client.get("/api/etiquetas/formato", headers={"X-Session-Id": sid}).json()
+    assert f == {"ancho_mm": 101.6, "alto_mm": 50.8, "impresora": "Zebra ZD230"}
 
 
-def test_otro_operador_no_imprime_lo_ajeno_y_rechazado_no_se_etiqueta():
+def test_zpl_del_tamano_del_rollo_y_dentro_del_ancho_de_la_zd230(monkeypatch):
+    from backend.printer import build_label_zpl
+    zpl = build_label_zpl("MT041", "ACEITE DESMOLDANTE", "L-1", "2027-05-31", 2)
+    assert "^PW812" in zpl and "^LL406" in zpl and "^PQ2" in zpl  # 4 × 2" a 203 dpi
+    monkeypatch.setenv("ZEBRA_ANCHO_MM", "100")
+    monkeypatch.setenv("ZEBRA_ALTO_MM", "50")
+    assert "^PW799" in build_label_zpl("A", "B", "C", "D") and "^LL400" in build_label_zpl("A", "B", "C", "D")
+    monkeypatch.setenv("ZEBRA_ANCHO_MM", "150")  # más ancho que lo que imprime la ZD230: se limita a 104 mm
+    assert "^PW831" in build_label_zpl("A", "B", "C", "D")
+
+
+def test_otro_operador_no_imprime_lo_ajeno_y_rechazado_no_se_etiqueta(monkeypatch):
+    monkeypatch.setattr(main, "send_zpl", lambda zpl: None)
     _, eid = _producto("Jose", "802")
     janet = client.post("/api/login", json=entrar_json("Janet")).json()["session_id"]
-    r = client.post("/api/etiquetas/hoja", json={"entries": [{"entry_id": eid}]}, headers={"X-Session-Id": janet}).json()
-    assert r["marcados"] == [] and "Solo quien registró" in r["omitidos"][0]["motivo"]
+    r = client.post("/api/print/label", json={"entry_id": eid}, headers={"X-Session-Id": janet})
+    assert r.status_code == 403 and "Solo quien registró" in r.json()["detail"]
     sid, rech = _producto("David", "803", estado="rechazado")
-    r = client.post("/api/etiquetas/hoja", json={"entries": [{"entry_id": rech}]}, headers={"X-Session-Id": sid}).json()
-    assert r["marcados"] == [] and "rechazado" in r["omitidos"][0]["motivo"]
+    r = client.post("/api/print/label", json={"entry_id": rech}, headers={"X-Session-Id": sid})
+    assert r.status_code == 422 and "rechazado" in r.json()["detail"]

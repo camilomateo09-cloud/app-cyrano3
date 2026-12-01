@@ -1380,3 +1380,30 @@ tr.is-por-enviar td { background: #f3f6ff; }
 .label-note.label-ok { color: #1e6b31; font-weight: 700; display: flex; gap: 0.375rem; align-items: center; }
 .label-note.label-ok svg { width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
 .preview-sheet .label-warn { font-weight: 700; color: #8a1c1c; margin: 2px 0; }
+
+/* v3: vista previa de la etiqueta de la Zebra ZD230 (misma proporción y distribución que el ZPL) */
+.link-button { background: none; border: none; color: #1f4fcf; font-weight: 700; padding: 0.25rem 0; min-height: 2.25rem; justify-self: start; text-decoration: underline; cursor: pointer; }
+.zebra-preview { margin: 0.25rem 0 0; display: grid; gap: 0.375rem; justify-items: center; }
+.zebra-preview figcaption { font-size: 0.8125rem; color: #4a5368; text-align: center; }
+.zebra-label {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, calc(var(--w) * 1mm));
+  aspect-ratio: var(--w) / var(--h);
+  background: #fff;
+  color: #000;
+  border: 1px solid #b9c0cc;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(20, 33, 61, 0.15);
+  overflow: hidden;
+  font-family: "Arial Narrow", Arial, sans-serif;
+  line-height: 1.1;
+}
+/* posiciones = puntos del ZPL / 812 (ancho) y / 406 (alto) */
+.zebra-label > * { position: absolute; margin: 0; white-space: nowrap; }
+.zl-name { left: 2.46%; top: 4.43%; width: 95%; font-size: 3.69cqw; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.zl-code { left: 2.46%; top: 21.67%; font-size: 3.69cqw; }
+.zl-lote { left: 52.96%; top: 21.67%; font-size: 3.69cqw; }
+.zl-vence { left: 2.46%; top: 31.03%; font-size: 3.45cqw; }
+.zl-barcode { left: 2.46%; top: 41.87%; }
+.zl-aviso { left: 2.46%; right: 2.46%; top: 84.98%; height: 13.79%; background: #000; color: #fff; font-weight: 700; font-size: 4.68cqw; display: flex; align-items: center; justify-content: center; }

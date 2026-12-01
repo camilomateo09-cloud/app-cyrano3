@@ -17,7 +17,7 @@ from backend.catalogo import digito_valido
 from backend.claves import HASH_RELLENO, INTENTOS_MAXIMOS, MINUTOS_BLOQUEO, verificar_pin
 from backend.database import base_persistente, get_connection, init_db
 from backend.gs1 import gtins_equivalentes, leer_gs1
-from backend.printer import build_label_zpl, printer_info, send_zpl
+from backend.printer import build_label_zpl, label_size, printer_info, send_zpl
 from backend.reglas import producto_existente, validar_calidad, validar_cantidad, validar_caducidad, validar_lote
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -230,16 +230,6 @@ class ResolverCuarentenaPayload(BaseModel):
 
 class SesionPayload(BaseModel):
     session_id: str | None = None  # ya no se usa: la sesión viene en la cabecera
-
-
-class HojaEtiqueta(BaseModel):
-    entry_id: int
-    cantidad: int = Field(default=1, ge=1, le=50)
-
-
-class HojaEtiquetasPayload(BaseModel):
-    """v3: etiquetas impresas en una hoja A4 (impresora común); se marcan como impresas."""
-    entries: list[HojaEtiqueta] = Field(min_length=1, max_length=100)
 
 
 class PrintLabelPayload(BaseModel):
@@ -1236,7 +1226,14 @@ def print_config() -> dict[str, Any]:
     """Configuración de la impresora Zebra. P13: solo el administrador ve la IP."""
     if not _es_admin():
         raise HTTPException(status_code=403, detail="Solo un administrador puede ver la configuración de la impresora.")
-    return printer_info()
+    return {**printer_info(), "etiqueta": label_size()}
+
+
+@app.get("/api/etiquetas/formato")
+def formato_etiqueta() -> dict[str, Any]:
+    """v3: tamaño de la etiqueta de la Zebra (para la vista previa). Sin IP ni datos técnicos."""
+    tam = label_size()
+    return {"ancho_mm": tam["ancho_mm"], "alto_mm": tam["alto_mm"], "impresora": tam["impresora"]}
 
 
 def _ingreso_para_etiqueta(conn: Any, entry_id: int, admin: bool) -> Any:
@@ -1265,7 +1262,7 @@ def _auditar_etiqueta(conn: Any, entry: Any, cantidad: int, medio: str) -> None:
 
 def _marcar_etiqueta(conn: Any, entry: Any, cantidad: int, medio: str, con_auditoria: bool = True) -> dict[str, Any]:
     marca = {"etiqueta_impresa_at": ahora_iso(), "etiqueta_impresa_por": sesion_actual()["usuario"],
-             "etiqueta_medio": medio, "etiqueta_cantidad": cantidad}
+             "etiqueta_medio": medio, "etiqueta_cantidad": cantidad}  # v3: medio = 'zebra' 
     cur = conn.execute(
         "UPDATE ingresos SET etiqueta_impresa_at = ?, etiqueta_impresa_por = ?, etiqueta_medio = ?, etiqueta_cantidad = ? "
         "WHERE id = ? AND etiqueta_impresa_at IS NULL",
@@ -1347,27 +1344,6 @@ def print_label(payload: PrintLabelPayload) -> dict[str, Any]:
     if admin:
         respuesta["printer"] = info
     return respuesta
-
-
-@app.post("/api/etiquetas/hoja")
-def etiquetas_en_hoja(payload: HojaEtiquetasPayload) -> dict[str, Any]:
-    """v3: el operador imprimió la hoja A4 y confirmó que salió bien: esos productos quedan impresos."""
-    admin = _es_admin()
-    marcados: list[dict[str, Any]] = []
-    omitidos: list[dict[str, Any]] = []
-    conn = get_connection()
-    try:
-        for item in payload.entries:
-            try:
-                entry = _ingreso_para_etiqueta(conn, item.entry_id, admin)
-                marcados.append({"entry_id": item.entry_id, **_marcar_etiqueta(conn, entry, item.cantidad, "hoja")})
-            except HTTPException as error:
-                omitidos.append({"entry_id": item.entry_id, "motivo": error.detail})
-        conn.commit()
-    finally:
-        conn.close()
-    return {"marcados": marcados, "omitidos": omitidos,
-            "message": f"{len(marcados)} producto(s) quedan con etiqueta impresa."}
 
 
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

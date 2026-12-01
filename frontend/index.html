@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cyrano - Recepción de materia prima</title>
-    <link rel="stylesheet" href="/styles.css?v=20261130-v3f" />
+    <link rel="stylesheet" href="/styles.css?v=20261130-v3g" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -256,19 +256,9 @@
         <section id="labelsPanel" class="panel">
           <h2 class="panel-title">Etiquetas</h2>
           <!-- v3: los productos que registraste hoy, con o sin código de barras, a cualquier hora. -->
-          <p class="panel-help">Aquí aparecen los productos que registraste hoy, con o sin código de barras. Una etiqueta por bulto. Cada producto se imprime <strong>una sola vez</strong>: después queda como «Ya se imprimió».</p>
+          <p class="panel-help">Aquí aparecen los productos que registraste hoy, con o sin código de barras. Se imprimen en la <strong>Zebra ZD230</strong>, una etiqueta por bulto, del tamaño del rollo (<span id="labelSizeText">101,6 × 50,8 mm</span>). Toca «Ver etiqueta» para ver cómo sale. Cada producto se imprime <strong>una sola vez</strong>: después queda como «Ya se imprimió».</p>
           <ul id="labelsList" class="labels-list"></ul>
           <div id="zplPreview" class="result-card hidden"></div>
-          <div class="tools-box labels-a4">
-            <h3>Hoja A4 (impresora común)</h3>
-            <p class="panel-help">Mientras no esté la Zebra: imprime en una hoja las etiquetas de los productos que faltan, con la cantidad de cada uno. Al terminar, la app pregunta si salieron bien y los marca como impresos.</p>
-            <div class="entry-actions">
-              <button id="previewLabelsButton" type="button" class="secondary">Ver hoja</button>
-              <button id="printLabelsButton" type="button">Imprimir hoja A4</button>
-              <button id="closePreviewButton" type="button" class="secondary hidden">Cerrar vista</button>
-            </div>
-            <div id="labelPreviewContainer" class="preview-container hidden"></div>
-          </div>
         </section>
 
         <section id="adminPanel" class="panel">
@@ -313,6 +303,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261130-v3f"></script>
+    <script src="/app.js?v=20261130-v3g"></script>
   </body>
 </html>

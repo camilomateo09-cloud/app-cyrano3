@@ -28,11 +28,10 @@ DESTINOS = {"aprobado": "Inventario", "cuarentena": "Retenido (cuarentena)", "re
 
 
 def _etiquetas(ing: dict[str, Any]) -> str:
-    """v3: cuándo, quién, cómo y cuántas etiquetas se imprimieron (vacío = todavía no)."""
+    """v3: cuándo, quién y cuántas etiquetas se imprimieron en la Zebra (vacío = todavía no)."""
     if not ing.get("etiqueta_impresa_at"):
         return ""
-    medio = "Zebra" if ing.get("etiqueta_medio") == "zebra" else "Hoja A4"
-    return f'{str(ing["etiqueta_impresa_at"])[:16].replace("T", " ")} · {ing.get("etiqueta_impresa_por") or ""} · {medio} · {ing.get("etiqueta_cantidad") or ""}'
+    return f'{str(ing["etiqueta_impresa_at"])[:16].replace("T", " ")} · {ing.get("etiqueta_impresa_por") or ""} · {ing.get("etiqueta_cantidad") or ""} etiqueta(s) en la Zebra'
 
 def _doc(tipo: str | None) -> str:
     """v3: las recepciones nuevas llevan número de reporte; las anteriores, factura o guía."""
@@ -182,7 +181,7 @@ def construir_excel(recepciones: list[dict[str, Any]], ingresos: list[dict[str, 
         ("Estado del registro", "vigente o anulado. Un ingreso confirmado no se borra: se anula con motivo, usuario y hora, y queda en la hoja tachado."),
         ("Sin conexión (P15)", "«Sí» = se registró en el EDA52 sin red y se envió al volver la conexión. Las horas son las del equipo (validadas: no futuras, no más de 24 h, en orden); la auditoría guarda además la hora en que llegó al servidor."),
         ("Calidad y Destino", "aprobado → Inventario; cuarentena → Retenido (no disponible hasta liberarlo); rechazado → No ingresa. Cuarentena y rechazo llevan motivo. Una cuarentena se resuelve después (liberar o rechazar) con quién, cuándo y por qué; la calidad final queda en la columna Calidad."),
-        ("Etiquetas impresas", "Cuándo, quién, cómo (Zebra u hoja A4) y cuántas etiquetas se imprimieron. Cada producto se imprime una sola vez; vacío = todavía no."),
+        ("Etiquetas impresas", "Cuándo, quién y cuántas etiquetas se imprimieron en la Zebra ZD230. Cada producto se imprime una sola vez; vacío = todavía no."),
         ("Código SAP", "Código del artículo en SAP (MovCompras), de la tabla de equivalencias código Cyrano – código SAP (P23). Vacío = equivalencia por confirmar con Cyrano."),
     ]
     for i, (a, b) in enumerate(leyenda, start=1):

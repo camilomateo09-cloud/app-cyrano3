@@ -357,7 +357,7 @@ def ensure_etiquetas(cursor: sqlite3.Cursor) -> None:
     for nombre, definicion in {
         "etiqueta_impresa_at": "TEXT",
         "etiqueta_impresa_por": "TEXT",
-        "etiqueta_medio": "TEXT",       # 'zebra' o 'hoja' (hoja A4 en una impresora común)
+        "etiqueta_medio": "TEXT",       # 'zebra' (la única forma de imprimir)
         "etiqueta_cantidad": "INTEGER",
     }.items():
         if nombre not in columns:
