@@ -3,7 +3,7 @@
  * se guarda una copia; sin red se usa la copia. Las llamadas a /api nunca se guardan
  * (lo hecho sin conexión lo maneja app.js con su cola).
  */
-const CACHE = "cyrano-app-v3"; // v3: PWA (manifiesto e íconos)
+const CACHE = "cyrano-app-v3b"; // v3b: pantallas rediseñadas en Penpot (barra abajo, PIN en cajas)
 
 // Guarda la página y todo lo que ella carga (app.js, offline.js, styles.css, JsBarcode…),
 // con su versión (?v=…), leyendo la página misma: así no hay que tocar este archivo en cada cambio.

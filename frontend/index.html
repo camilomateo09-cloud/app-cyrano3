@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icono-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261201-v3k" />
+    <link rel="stylesheet" href="/styles.css?v=20261202-v3l" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -22,9 +22,21 @@
       <!-- P04: encabezado de una línea (antes ocupaba con las pestañas el 64 % de la pantalla del EDA52). -->
       <header class="topbar">
         <div class="brand"><strong>Cyrano</strong><span class="brand-sub">Recepción</span></div>
+        <!-- v3: instalar la app (PWA) va arriba como ícono y solo en la pantalla de ingreso. -->
+        <button id="installButton" class="icon-button hidden" type="button" aria-label="Instalar la app en este equipo" title="Instalar la app">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M12 6.5v7" /><path d="M9 10.5l3 3 3-3" /><path d="M10.5 18h3" />
+          </svg>
+        </button>
         <div id="userBadge" class="user-badge hidden">
           <span id="userName" class="user-name">--</span>
           <span id="todayDate" class="sr-only">--</span>
+          <!-- v3: «Exportar a Excel» como ícono al lado de apagar; abre la ventana con las fechas. -->
+          <button id="exportOpenButton" class="icon-button" type="button" aria-label="Exportar a Excel" title="Exportar a Excel">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" />
+            </svg>
+          </button>
           <!-- P06: «Cerrar sesión» como ícono pequeño, lejos de las acciones, con aviso si hay pendientes. -->
           <button id="logoutButton" class="icon-button" type="button" aria-label="Cerrar sesión" title="Cerrar sesión">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
@@ -59,27 +71,42 @@
       </div>
 
       <section id="loginSection" class="card">
-        <h2>Ingreso de operador</h2>
+        <h2>Ingreso</h2>
         <!-- P24: usuario + PIN de 6 números (el PIN se guarda con hash en el servidor). -->
         <form id="loginForm" novalidate>
           <label for="usuario">Usuario *</label>
           <input id="usuario" type="text" autocomplete="username" autocapitalize="words" spellcheck="false" placeholder="Tu nombre, ej. Jose" maxlength="60" />
-          <label for="clave">PIN *</label>
-          <input id="clave" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 números" maxlength="64" />
+          <!-- v3: el PIN se escribe en 6 cajas, un número en cada una (se muestran como puntos). -->
+          <label for="clave">PIN (6 números) *</label>
+          <div id="pinBoxes" class="pin-boxes">
+            <input id="clave" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="6" />
+            <span class="pin-box" aria-hidden="true"></span><span class="pin-box" aria-hidden="true"></span><span class="pin-box" aria-hidden="true"></span>
+            <span class="pin-box" aria-hidden="true"></span><span class="pin-box" aria-hidden="true"></span><span class="pin-box" aria-hidden="true"></span>
+          </div>
           <button id="loginButton" type="submit">Entrar</button>
         </form>
         <p id="loginMessage" class="message" role="alert"></p>
-        <!-- v3: aparece solo si el navegador permite instalar la app y todavía no está instalada. -->
-        <button id="installButton" type="button" class="btn-outline install-button hidden">Instalar la app en este equipo</button>
       </section>
 
       <section id="mainSection" class="hidden">
-        <!-- P04: dos pestañas en una fila; agregar y confirmar están en la misma pantalla. -->
-        <nav class="tabs" aria-label="Secciones">
-          <button class="tab active" data-target="scannerPanel">Recibir</button>
-          <button class="tab" data-target="entriesPanel">Registrados</button>
-          <button class="tab" data-target="labelsPanel">Etiquetas</button>
-          <button class="tab hidden" id="adminTab" data-target="adminPanel">Administración</button>
+        <!-- v3: las pestañas van en una barra fija abajo, pegada al borde de la pantalla, con ícono y nombre. -->
+        <nav class="tabs bottom-nav" aria-label="Secciones">
+          <button type="button" class="tab active" data-target="scannerPanel">
+            <span class="tab-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 7v10"/><path d="M12 7v10"/><path d="M16 7v10"/></svg></span>
+            <span class="tab-label">Recibir</span>
+          </button>
+          <button type="button" class="tab" data-target="entriesPanel">
+            <span class="tab-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6h.5"/><path d="M4 12h.5"/><path d="M4 18h.5"/></svg></span>
+            <span class="tab-label">Registrados</span>
+          </button>
+          <button type="button" class="tab" data-target="labelsPanel">
+            <span class="tab-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><path d="M7.5 7.5h.01"/></svg></span>
+            <span class="tab-label">Etiquetas</span>
+          </button>
+          <button type="button" class="tab hidden" id="adminTab" data-target="adminPanel" aria-label="Administración">
+            <span class="tab-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></span>
+            <span class="tab-label">Admin</span>
+          </button>
         </nav>
 
         <section id="scannerPanel" class="panel active">
@@ -92,12 +119,10 @@
               <input id="recProveedor" type="text" list="recProveedores" autocomplete="off" aria-required="true"
                      placeholder="Escribe para buscar el proveedor" />
               <datalist id="recProveedores"></datalist>
-              <!-- v3: como antes, pero el documento es siempre el reporte (ya no factura ni guía). -->
+              <!-- v3: el documento es siempre el reporte: «Reporte N.º» va fijo (no es una lista) y al lado el número. -->
               <label for="recDocNumero">Documento *</label>
-              <div class="doc-row">
-                <select id="recDocTipo" aria-label="Tipo de documento">
-                  <option value="reporte">Reporte</option>
-                </select>
+              <div class="doc-row doc-fijo">
+                <span class="doc-prefijo" aria-hidden="true">Reporte N.º</span>
                 <input id="recDocNumero" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="20" placeholder="Número" autocomplete="off" aria-required="true" />
               </div>
               <label for="recLlegada">Hora de recepción *</label>
@@ -225,9 +250,8 @@
         </section>
 
         <section id="entriesPanel" class="panel">
-          <h2 class="sr-only">Ingresos registrados</h2>
           <!-- v3: lo registrado hoy por el usuario, aunque salga y vuelva a entrar. -->
-          <p id="entriesDay" class="panel-help">Lo que registraste hoy. Al día siguiente la lista empieza en cero.</p>
+          <h2 id="entriesDay" class="panel-title">Registros del día</h2>
           <!-- P07 / FH 11: confirmar como acción principal, separada de la impresión. -->
           <div id="confirmBox" class="confirm-box hidden">
             <p><span class="pending-badge">Pendiente de confirmar</span> <strong id="confirmBoxCount">0</strong> producto(s) todavía no están en la base.</p>
@@ -252,29 +276,19 @@
             </table>
           </div>
 
-          <!-- P03: descarga de recepciones y productos para los KPI 1 y 2. -->
-          <div class="export-box">
-            <h3>Exportar a Excel</h3>
-            <p class="export-help">Recepciones (hora de recepción y fin) y sus productos, por fecha de recepción. Incluye lo registrado por todos los usuarios.</p>
-            <div class="export-row">
-              <div>
-                <label for="exportDesde">Desde</label>
-                <input id="exportDesde" type="date" />
-              </div>
-              <div>
-                <label for="exportHasta">Hasta</label>
-                <input id="exportHasta" type="date" />
-              </div>
-            </div>
-            <button id="exportButton" type="button" class="btn-outline">Descargar Excel</button>
-          </div>
         </section>
 
         <!-- P13: la impresión de etiquetas va en su propia pestaña; el operador no ve IP ni ZPL. -->
         <section id="labelsPanel" class="panel">
           <h2 class="panel-title">Etiquetas</h2>
           <!-- v3: los productos que registraste hoy, con o sin código de barras, a cualquier hora. -->
-          <p class="panel-help">Aquí aparecen los productos que registraste hoy, con o sin código de barras. Se imprimen en la <strong>Zebra ZD230</strong>, una etiqueta por bulto, del tamaño del rollo (<span id="labelSizeText">101,6 × 50,8 mm</span>). Toca «Ver etiqueta» para ver cómo sale. Cada producto se imprime <strong>una sola vez</strong>: después queda como «Ya se imprimió».</p>
+          <div id="labelsHelp" class="aviso-cerrable" role="note">
+            <svg class="aviso-icono" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></svg>
+            <p>Aquí aparecen los productos que registraste hoy, con o sin código de barras. Se imprimen en la <strong>Zebra ZD230</strong>, una etiqueta por bulto, del tamaño del rollo (<span id="labelSizeText">101,6 × 50,8 mm</span>). Toca «Ver etiqueta» para ver cómo sale. Cada producto se imprime <strong>una sola vez</strong>: después queda como «Ya se imprimió».</p>
+            <button id="labelsHelpClose" type="button" class="aviso-cerrar" aria-label="Cerrar este aviso" title="Cerrar">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+            </button>
+          </div>
           <ul id="labelsList" class="labels-list"></ul>
           <div id="zplPreview" class="result-card hidden"></div>
         </section>
@@ -313,6 +327,26 @@
       <button id="confirmBarButton" type="button" class="btn-primary hidden">Confirmar ingresos</button>
     </div>
 
+    <!-- v3 · P03: exportar a Excel desde el ícono del encabezado (recepciones y productos para los KPI 1 y 2). -->
+    <dialog id="exportDialog" class="app-dialog export-dialog" aria-labelledby="exportDialogTitle">
+      <button id="exportClose" type="button" class="dialog-close" aria-label="Cerrar" title="Cerrar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+      </button>
+      <p id="exportDialogTitle" class="dialog-title">Exportar a Excel</p>
+      <p class="export-help">Recepciones (hora de recepción y fin) y sus productos, por fecha de recepción. Incluye lo registrado por todos los usuarios.</p>
+      <div class="export-row">
+        <div>
+          <label for="exportDesde">Desde</label>
+          <input id="exportDesde" type="date" />
+        </div>
+        <div>
+          <label for="exportHasta">Hasta</label>
+          <input id="exportHasta" type="date" />
+        </div>
+      </div>
+      <button id="exportButton" type="button" class="btn-outline">Descargar Excel</button>
+    </dialog>
+
     <!-- Diálogo propio (reemplaza las ventanas del navegador donde se va necesitando). -->
     <dialog id="appDialog" class="app-dialog" aria-labelledby="appDialogTitle">
       <p id="appDialogTitle" class="dialog-title"></p>
@@ -321,6 +355,6 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261201-v3k"></script>
+    <script src="/app.js?v=20261202-v3l"></script>
   </body>
 </html>

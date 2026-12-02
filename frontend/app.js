@@ -60,7 +60,6 @@ const elements = {
   receptionOpen: document.getElementById("receptionOpen"),
   recProveedor: document.getElementById("recProveedor"),
   recProveedores: document.getElementById("recProveedores"),
-  recDocTipo: document.getElementById("recDocTipo"),
   recDocNumero: document.getElementById("recDocNumero"),
   recLlegada: document.getElementById("recLlegada"),
   openReceptionButton: document.getElementById("openReceptionButton"),
@@ -74,6 +73,13 @@ const elements = {
   exportDesde: document.getElementById("exportDesde"),
   exportHasta: document.getElementById("exportHasta"),
   exportButton: document.getElementById("exportButton"),
+  exportOpenButton: document.getElementById("exportOpenButton"),
+  exportDialog: document.getElementById("exportDialog"),
+  exportClose: document.getElementById("exportClose"),
+  installButton: document.getElementById("installButton"),
+  pinBoxes: document.getElementById("pinBoxes"),
+  labelsHelp: document.getElementById("labelsHelp"),
+  labelsHelpClose: document.getElementById("labelsHelpClose"),
   actionBar: document.getElementById("actionBar"),
   confirmBarButton: document.getElementById("confirmBarButton"),
   pendingSection: document.getElementById("pendingSection"),
@@ -617,7 +623,7 @@ function showFieldHelp(input) {
     hint.id = `${input.id}Ayuda`;
     hint.className = "field-help";
     // Va debajo de la fila completa si el campo comparte fila (cantidad + unidad, tipo + número, escanear + Buscar).
-    const ancla = input.closest(".qty-row, .doc-row, .scan-row") || input;
+    const ancla = input.closest(".qty-row, .doc-row, .scan-row, .pin-boxes") || input;
     ancla.insertAdjacentElement("afterend", hint);
     const previo = input.getAttribute("aria-describedby");
     input.setAttribute("aria-describedby", previo ? `${previo} ${hint.id}` : hint.id);
@@ -1184,12 +1190,46 @@ function todayISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+// v3: la exportación se abre desde el ícono del encabezado, en una ventana con las fechas.
+function openExportDialog() {
+  if (!elements.exportDesde.value) elements.exportDesde.value = todayISO();
+  if (!elements.exportHasta.value) elements.exportHasta.value = todayISO();
+  setExportMessage("");
+  if (typeof elements.exportDialog.showModal === "function") elements.exportDialog.showModal();
+  else elements.exportDialog.setAttribute("open", "");
+}
+
+function closeExportDialog() {
+  if (elements.exportDialog.open) elements.exportDialog.close();
+}
+
+// Los avisos van dentro de la ventana: la barra de mensajes queda detrás mientras está abierta.
+function setExportMessage(text) {
+  let box = document.getElementById("exportMessage");
+  if (!box) {
+    box = document.createElement("p");
+    box.id = "exportMessage";
+    box.className = "message error";
+    box.setAttribute("role", "alert");
+    elements.exportButton.insertAdjacentElement("beforebegin", box);
+  }
+  box.textContent = text;
+  box.hidden = !text;
+}
+
 async function exportExcel() {
   const desde = elements.exportDesde.value;
   const hasta = elements.exportHasta.value;
-  if (!desde) { markInvalid(elements.exportDesde, "Elige la fecha «desde»."); return; }
-  if (!hasta) { markInvalid(elements.exportHasta, "Elige la fecha «hasta»."); return; }
-  if (hasta < desde) { markInvalid(elements.exportHasta, "La fecha «hasta» no puede ser anterior a «desde»."); return; }
+  const fallo = (input, text) => {
+    input.classList.add("invalid");
+    input.setAttribute("aria-invalid", "true");
+    setExportMessage(text);
+    input.focus();
+  };
+  if (!desde) { fallo(elements.exportDesde, "Elige la fecha «desde»."); return; }
+  if (!hasta) { fallo(elements.exportHasta, "Elige la fecha «hasta»."); return; }
+  if (hasta < desde) { fallo(elements.exportHasta, "La fecha «hasta» no puede ser anterior a «desde»."); return; }
+  setExportMessage("");
   try {
     const blob = await withBusy(elements.exportButton, "Preparando…", async () => {
       const query = new URLSearchParams({ session_id: state.sessionId, desde, hasta });
@@ -1208,17 +1248,34 @@ async function exportExcel() {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    closeExportDialog();
     notify(`Excel descargado: recepciones del ${desde} al ${hasta}.`, "ok");
   } catch (error) {
-    notify(error.message, "error");
+    setExportMessage(error.message);
   }
+}
+
+// ---------- v3 · PIN en 6 cajas ----------
+// El campo real es uno solo (transparente, encima de las cajas): así funcionan el teclado numérico,
+// el autocompletado y el envío con «Enter». Las cajas solo muestran un punto por número.
+function renderPin() {
+  const input = elements.claveInput;
+  const limpio = input.value.replace(/\D/g, "").slice(0, 6);
+  if (input.value !== limpio) input.value = limpio;
+  const enfocado = document.activeElement === input;
+  elements.pinBoxes.querySelectorAll(".pin-box").forEach((box, i) => {
+    box.classList.toggle("filled", i < limpio.length);
+    box.classList.toggle("current", enfocado && i === Math.min(limpio.length, 5));
+  });
+  elements.pinBoxes.classList.toggle("invalid", input.classList.contains("invalid"));
 }
 
 async function login() {
   const usuario = elements.usuarioInput.value.trim();
   const clave = elements.claveInput.value.trim();
   if (!usuario) { markInvalid(elements.usuarioInput, "Escribe tu usuario."); return; }
-  if (!clave) { markInvalid(elements.claveInput, "Escribe tu PIN de 6 números."); return; }
+  if (!clave) { markInvalid(elements.claveInput, "Escribe tu PIN de 6 números."); renderPin(); return; }
+  if (!/^\d{6}$/.test(clave)) { markInvalid(elements.claveInput, "El PIN tiene 6 números: completa las 6 cajas."); renderPin(); return; }
 
   try {
     state.sessionId = null;
@@ -1232,6 +1289,7 @@ async function login() {
       // P24: si falla, se borra el PIN (no el usuario) para volver a escribirlo.
       elements.claveInput.value = "";
       elements.claveInput.focus();
+      renderPin();
       throw new Error(data.detail || "Usuario o PIN incorrecto.");
     }
 
@@ -1255,12 +1313,15 @@ async function enterApp({ restored = false } = {}) {
     elements.todayDate.textContent = data.fecha;
     elements.userBadge.classList.remove("hidden");
     elements.adminTab.classList.toggle("hidden", !state.isAdmin);
-    elements.adminTab.parentElement.classList.toggle("tabs-4", state.isAdmin); // P13: 4 pestañas → 2 filas en el EDA52
+    elements.adminTab.parentElement.classList.toggle("tabs-4", state.isAdmin); // v3: 4 ítems en la barra de abajo
     elements.adminIntro.textContent = state.isAdmin
       ? "Aquí se revisa lo registrado, el catálogo, los lotes en cuarentena y la impresora."
       : "Esta parte es solo para el administrador.";
     elements.loginSection.classList.add("hidden");
     elements.mainSection.classList.remove("hidden");
+    document.body.classList.add("logged-in"); // v3: deja lugar a la barra de navegación de abajo
+    updateInstallButton();
+    applyLabelsHelp();
     showTab("scannerPanel"); // v3: al entrar siempre se empieza en «Recibir», aunque antes se dejara otra pestaña
     elements.loginMessage.textContent = "";
     clearStatus();
@@ -1762,7 +1823,7 @@ async function loadEntries() {
   // v3: «Registrados» ya no tiene filtros: muestra lo que este usuario registró hoy (en cualquier sesión).
   const query = new URLSearchParams({ session_id: state.sessionId });
   const dia = document.getElementById("entriesDay");
-  if (dia) dia.textContent = `Lo que registraste hoy, ${new Date().toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" })}. Al día siguiente la lista empieza en cero.`;
+  if (dia) dia.textContent = `Registros del día ${new Date().toLocaleDateString("es-EC", { timeZone: "America/Guayaquil" })}`;
   // Sin conexión se sigue mostrando lo último que se cargó, más los pendientes.
   let persistedEntries = state.entries.filter((entry) => !isPendingEntry(entry));
   try {
@@ -2383,6 +2444,21 @@ function labelStamp(entry) {
   return `Ya se imprimió: ${n}en la Zebra, ${hhmm(entry.etiqueta_impresa_at)} · ${entry.etiqueta_impresa_por || ""}`;
 }
 
+// v3: el texto de ayuda de «Etiquetas» va en un aviso con X; al cerrarlo la pantalla sube y
+// queda cerrado en este equipo para ese usuario.
+function labelsHelpKey() {
+  return `cyrano.avisoEtiquetas.${(state.user && state.user.nombre) || ""}`;
+}
+function applyLabelsHelp() {
+  let cerrado = false;
+  try { cerrado = localStorage.getItem(labelsHelpKey()) === "cerrado"; } catch (error) { /* sin almacenamiento: se muestra */ }
+  elements.labelsHelp.classList.toggle("hidden", cerrado);
+}
+function closeLabelsHelp() {
+  elements.labelsHelp.classList.add("hidden");
+  try { localStorage.setItem(labelsHelpKey(), "cerrado"); } catch (error) { /* se vuelve a ver al recargar */ }
+}
+
 function renderLabels() {
   const list = elements.labelsList;
   if (!list) return;
@@ -2411,7 +2487,7 @@ function renderLabels() {
         <div class="label-actions">
           <label for="labelQty-${id}">Etiquetas</label>
           <input id="labelQty-${id}" type="number" inputmode="numeric" min="1" max="50" step="1" value="${suggestedLabels(entry)}" />
-          <button type="button" class="print-button" data-print="${id}">${ICONS.print} Imprimir</button>
+          <button type="button" class="print-button print-icon" data-print="${id}" aria-label="Imprimir etiquetas" title="Imprimir">${ICONS.print}</button>
         </div>
         <button type="button" class="link-button label-preview-toggle">Ver etiqueta</button>
         <div class="label-preview-box hidden">${labelPreviewHtml(entry)}</div>
@@ -2448,7 +2524,7 @@ async function printLabel(entryId, qtyInput, button) {
   }
   clearInvalid(qtyInput);
   const testMode = Boolean(state.isAdmin && elements.printTestMode?.checked);
-  await withBusy(button, "Imprimiendo…", async () => {
+  await withBusy(button, "…", async () => { // v3: el botón es solo el ícono, no cabe un texto largo
     try {
       const response = await apiFetch("/api/print/label", {
         method: "POST",
@@ -2543,6 +2619,7 @@ function resetToLogin() {
   state.isAdmin = false;
   state.sessionId = null;
   elements.claveInput.value = "";
+  renderPin();
   elements.barcodeInput.value = "";
   hideAutocomplete();
   elements.scannerQty.value = "";
@@ -2551,7 +2628,9 @@ function resetToLogin() {
   resetQc("scanner");
   elements.userBadge.classList.add("hidden");
   elements.loginSection.classList.remove("hidden");
+  updateInstallButton();
   elements.mainSection.classList.add("hidden");
+  document.body.classList.remove("logged-in");
   elements.scannerResult.classList.add("hidden");
   elements.scannerActions.classList.add("hidden");
   elements.actionBar.classList.add("hidden");
@@ -2584,6 +2663,11 @@ function attachEvents() {
   elements.retryButton.addEventListener("click", retryConnection);
   elements.openReceptionButton.addEventListener("click", openReception);
   elements.exportButton.addEventListener("click", exportExcel);
+  elements.exportOpenButton.addEventListener("click", openExportDialog);
+  elements.exportClose.addEventListener("click", closeExportDialog);
+  [elements.exportDesde, elements.exportHasta].forEach((input) => input.addEventListener("input", () => setExportMessage("")));
+  ["input", "focus", "blur"].forEach((tipo) => elements.claveInput.addEventListener(tipo, renderPin));
+  elements.labelsHelpClose.addEventListener("click", closeLabelsHelp);
   elements.closeReceptionButton.addEventListener("click", closeReception);
   window.addEventListener("offline", () => setOnline(false));
   window.addEventListener("online", checkServer);
@@ -2689,23 +2773,28 @@ function attachEvents() {
 attachEvents();
 // P15: la app abre aunque se recargue sin red (solo en https o en localhost: así lo exige el navegador).
 // v3 · PWA: el navegador avisa que la app se puede instalar; se guarda el aviso y se muestra el botón.
-let avisoInstalar = null;
+var avisoInstalar = null; // var: se usa en enterApp aunque esta línea esté al final
+// Se muestra arriba, como ícono, solo en la pantalla de ingreso y solo si el navegador permite instalar.
+function updateInstallButton() {
+  const enIngreso = !elements.loginSection.classList.contains("hidden");
+  elements.installButton.classList.toggle("hidden", !(avisoInstalar && enIngreso));
+}
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   avisoInstalar = event;
-  document.getElementById("installButton")?.classList.remove("hidden");
+  updateInstallButton();
 });
 window.addEventListener("appinstalled", () => {
   avisoInstalar = null;
-  document.getElementById("installButton")?.classList.add("hidden");
+  updateInstallButton();
   notify("La app quedó instalada: ábrela desde su ícono «Cyrano Recepción».", "ok");
 });
-document.getElementById("installButton")?.addEventListener("click", async () => {
+elements.installButton.addEventListener("click", async () => {
   if (!avisoInstalar) return;
   avisoInstalar.prompt();
   await avisoInstalar.userChoice.catch(() => null);
   avisoInstalar = null;
-  document.getElementById("installButton")?.classList.add("hidden");
+  updateInstallButton();
 });
 
 if ("serviceWorker" in navigator && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname))) {

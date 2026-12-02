@@ -1417,5 +1417,166 @@ tr.is-por-enviar td { background: #f3f6ff; }
 #scannerTempBox { margin-top: 0.5rem; display: grid; gap: 0.25rem; }
 #scannerTempBox.hidden { display: none; }
 
-/* v3: botón para instalar la PWA */
-.install-button { width: 100%; margin-top: 0.75rem; }
+/* ==========================================================================
+   v3 · cambios de pantallas diseñados en Penpot (2 dic 2026)
+   ========================================================================== */
+:root { --nav-h: 4.25rem; }
+
+/* Encabezado: instalar app (solo en Ingreso) y exportar a Excel, como íconos */
+.topbar #installButton.hidden { display: none; }
+.topbar .user-badge { gap: 0.5rem; }
+
+/* PIN en 6 cajas: un solo campo real, transparente, encima de las cajas */
+.pin-boxes {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+}
+.pin-boxes .pin-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  border: none;
+  font-size: 16px; /* evita el zoom al enfocar */
+  color: transparent;
+  caret-color: transparent;
+  z-index: 1;
+  cursor: text;
+}
+.pin-box {
+  height: 3.25rem;
+  border: 1.5px solid #7d879a;
+  border-radius: 10px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.pin-box.filled::after { content: ""; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: #14213d; }
+.pin-box.current { border: 2px solid #1f4fcf; box-shadow: 0 0 0 3px rgba(31, 79, 207, 0.15); }
+.pin-box.current:not(.filled)::after { content: ""; width: 2px; height: 1.5rem; background: #1f4fcf; animation: pin-cursor 1s steps(1) infinite; }
+@keyframes pin-cursor { 50% { opacity: 0; } }
+.pin-boxes.invalid .pin-box { border-color: #c62828; background: #fde8e8; }
+
+/* Barra de navegación fija abajo, pegada al borde, con ícono y nombre */
+.tabs.bottom-nav {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  z-index: 70;
+  margin: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0.5rem max(0.25rem, calc((100% - 68.75rem) / 2)) calc(0.625rem + env(safe-area-inset-bottom));
+  background: #ffffff;
+  border-top: 1px solid #e3e9f5;
+  box-shadow: 0 -4px 16px rgba(20, 33, 61, 0.08);
+}
+.tabs.bottom-nav .tab {
+  margin: 0;
+  min-height: 3.125rem;
+  width: 100%;
+  padding: 0 0.125rem;
+  background: transparent;
+  color: #4a5368;
+  border: none;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tabs.bottom-nav .tab.hidden { display: none; }
+.tab-icon { width: 3.5rem; height: 1.875rem; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
+.tabs.bottom-nav .tab.active { color: #1f4fcf; background: transparent; }
+.tabs.bottom-nav .tab.active .tab-icon { background: #dce5f3; }
+.tabs.bottom-nav .tab.active svg { stroke-width: 2.4; }
+.tabs.bottom-nav .tab:focus-visible { outline: 3px solid #1f4fcf; outline-offset: -3px; }
+.tab-label { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* Con sesión abierta: el contenido deja lugar a la barra de abajo (y a la acción principal, encima) */
+body.logged-in .app-shell { padding-bottom: calc(var(--nav-h) + 1rem + env(safe-area-inset-bottom)); }
+body.logged-in.has-action-bar .app-shell { padding-bottom: calc(var(--nav-h) + 5.5rem + env(safe-area-inset-bottom)); }
+body.logged-in .action-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding-bottom: 0.5rem; box-shadow: 0 -6px 18px rgba(20, 33, 61, 0.1); }
+
+/* Documento: «Reporte N.º» fijo (no es una lista) + número, en un solo recuadro */
+.doc-row.doc-fijo {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border: 1.5px solid #7d879a;
+  border-radius: 10px;
+  background: #fff;
+  overflow: hidden;
+}
+.doc-fijo .doc-prefijo {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem;
+  background: #eef1f6;
+  color: #3c4a63;
+  border-right: 1px solid #7d879a;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.doc-fijo input { flex: 1; min-width: 0; margin: 0; border: none; border-radius: 0; }
+.doc-fijo:focus-within { border-color: #1f4fcf; box-shadow: 0 0 0 3px rgba(31, 79, 207, 0.15); }
+.doc-fijo input:focus { outline: none; box-shadow: none; }
+.doc-fijo:has(input.invalid) { border-color: #c62828; }
+
+/* Registrados: título con la fecha */
+#entriesDay { margin: 0 0 0.75rem; }
+
+/* Aviso con X (Etiquetas): al cerrarlo, lo de abajo sube */
+.aviso-cerrable {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.75rem 0.375rem 0.75rem 0.75rem;
+  margin: 0 0 0.75rem;
+  background: #eef3ff;
+  border: 1px solid #c9d6f0;
+  border-radius: 12px;
+  color: #3c4a63;
+}
+.aviso-cerrable.hidden { display: none; }
+.aviso-cerrable p { margin: 0; flex: 1; font-size: 0.875rem; line-height: 1.35; }
+.aviso-icono { color: #1f4fcf; flex-shrink: 0; margin-top: 1px; }
+.aviso-cerrar {
+  width: 2.5rem; min-width: 2.5rem; height: 2.5rem; min-height: 2.5rem;
+  margin: -0.5rem 0 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: #3c4a63; border-radius: 999px;
+}
+.aviso-cerrar:focus-visible { outline: 3px solid #1f4fcf; }
+
+/* Imprimir: solo el ícono */
+.label-actions { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.625rem; }
+.label-actions .print-button.print-icon { width: 3.5rem; min-width: 3.5rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.print-icon svg, .print-icon .ico { width: 1.5rem; height: 1.5rem; }
+
+/* Ventana «Exportar a Excel» (desde el ícono del encabezado) */
+.export-dialog { position: relative; }
+.export-dialog .dialog-title { padding-right: 3rem; margin-top: 0.25rem; }
+.dialog-close {
+  position: absolute; top: 0.75rem; right: 0.75rem;
+  width: 2.5rem; min-width: 2.5rem; height: 2.5rem; min-height: 2.5rem;
+  margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #eef1f6; color: #3c4a63; border-radius: 999px;
+}
+.export-dialog .export-row { margin-bottom: 0.75rem; }
+.export-dialog #exportMessage { margin: 0 0 0.5rem; }
