@@ -43,6 +43,19 @@ def _resolve_db_path() -> Path:
 DB_PATH = _resolve_db_path()
 
 
+# ---------- v3 · Archivos del catálogo subidos desde Administración ----------
+# Los archivos que se suben (productos, proveedores, productos por proveedor, controles de calidad)
+# se guardan junto a la base, en el disco del servicio (en Railway, el volumen), para que no se
+# pierdan al reiniciar. Si un archivo se subió, la app usa ese; si no, el que viene con el código.
+def carpeta_subidos() -> Path:
+    return DB_PATH.parent / "insumos_subidos"
+
+
+def ruta_insumo(nombre: str) -> Path:
+    subido = carpeta_subidos() / nombre
+    return subido if subido.exists() else INSUMOS_DIR / nombre
+
+
 def base_persistente() -> bool:
     """v3: ¿lo registrado sobrevive a un reinicio? En Railway solo si hay un disco conectado."""
     if os.getenv("RAILWAY_VOLUME_MOUNT_PATH"):
@@ -448,7 +461,7 @@ def ensure_anulacion_y_auditoria(cursor: sqlite3.Cursor) -> None:
 
 def load_proveedores(cursor: sqlite3.Cursor) -> None:
     """Carga la lista de proveedores (insumos/proveedores.csv, sacada de MovCompras)."""
-    path = INSUMOS_DIR / "proveedores.csv"
+    path = ruta_insumo("proveedores.csv")
     if not path.exists():
         return
     with path.open("r", encoding="utf-8", newline="") as handle:
@@ -504,11 +517,18 @@ def ensure_agregados_app(cursor: sqlite3.Cursor) -> None:
         for nombre, definicion in columnas.items():
             if nombre not in existentes:
                 cursor.execute(f"ALTER TABLE {tabla} ADD COLUMN {nombre} {definicion}")
-    # Los nombres de los productos agregados en la app van en mayúsculas, como el resto del catálogo
-    # (se hace en Python porque UPPER de SQLite no cambia tildes ni la ñ).
-    for pid, nombre in cursor.execute("SELECT id, nombre_producto FROM productos WHERE origen = 'app'").fetchall():
-        if nombre != nombre.upper():
-            cursor.execute("UPDATE productos SET nombre_producto = ? WHERE id = ?", (nombre.upper(), pid))
+    # v3 (02-dic): los productos ya no se agregan uno por uno en la app, sino subiendo el Excel del
+    # catálogo completo. Los que se habían agregado en la app y no tienen ingresos se quitan.
+    cursor.execute(
+        "DELETE FROM productos WHERE origen = 'app' AND id NOT IN (SELECT producto_id FROM ingresos WHERE producto_id IS NOT NULL)"
+    )
+    try:
+        cursor.execute(
+            "DELETE FROM producto_proveedor WHERE entradas = 0 AND ultima_entrada IS NULL"
+            " AND codigo NOT IN (SELECT codigo_cyrano FROM productos)"
+        )
+    except sqlite3.OperationalError:
+        pass  # la tabla todavía no existe (base nueva)
 
 
 def huella_equipo(conn: sqlite3.Connection) -> str:
@@ -524,7 +544,7 @@ def huella_equipo(conn: sqlite3.Connection) -> str:
 
 def ruta_productos() -> Path:
     # Las pruebas pueden usar otro CSV (variable CYRANO_PRODUCTOS_CSV).
-    return Path(os.getenv("CYRANO_PRODUCTOS_CSV") or INSUMOS_DIR / "productos.csv")
+    return Path(os.getenv("CYRANO_PRODUCTOS_CSV") or ruta_insumo("productos.csv"))
 
 
 def _ahora_ec() -> str:
@@ -567,7 +587,7 @@ def sincronizar_catalogo(cursor: sqlite3.Cursor) -> dict[str, Any]:
     _tablas_catalogo(cursor)
     path = ruta_productos()
     # P10: la huella incluye también la relación producto–proveedor (si cambia, se recarga).
-    archivo_pp = path.parent / "producto_proveedor.csv"
+    archivo_pp = path.parent / "producto_proveedor.csv" if os.getenv("CYRANO_PRODUCTOS_CSV") else ruta_insumo("producto_proveedor.csv")
     huella = hashlib.sha256(path.read_bytes() + (archivo_pp.read_bytes() if archivo_pp.exists() else b"")).hexdigest()
     actual = cursor.execute("SELECT huella, huella_rechazada FROM catalogo_version WHERE id = 1").fetchone()
     hay_productos = cursor.execute("SELECT COUNT(*) FROM productos").fetchone()[0] > 0

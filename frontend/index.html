@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icono-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261202-v3o" />
+    <link rel="stylesheet" href="/styles.css?v=20261202-v3p" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -307,19 +307,9 @@
             <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
           </button>
             <p class="admin-seccion">Base de datos</p>
-          <button type="button" class="menu-opcion" data-admin-ir="productos">
-            <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>
-            <span class="menu-textos"><strong>Productos</strong><span id="adminDet-productos">Agregar o editar</span></span>
-            <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-          </button>
-          <button type="button" class="menu-opcion" data-admin-ir="proveedores">
-            <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span>
-            <span class="menu-textos"><strong>Proveedores</strong><span id="adminDet-proveedores">Agregar o editar</span></span>
-            <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-          </button>
           <button type="button" class="menu-opcion" data-admin-ir="catalogo">
             <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg></span>
-            <span class="menu-textos"><strong>Catálogo desde Excel</strong><span id="adminDet-catalogo">Versión y recarga</span></span>
+            <span class="menu-textos"><strong>Catálogo desde Excel</strong><span id="adminDet-catalogo">Productos, proveedores y controles</span></span>
             <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
           </button>
           </div>
@@ -349,50 +339,6 @@
             <div id="adminPersonaLista"></div>
           </div>
 
-          <div id="adminProductos" class="admin-vista hidden">
-          <div class="admin-cabecera">
-            <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
-            </button>
-            <h2>Productos</h2>
-          </div>
-            <div class="scan-row admin-buscar">
-              <label for="adminProdBuscar" class="sr-only">Buscar producto</label>
-              <input id="adminProdBuscar" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Código, nombre o código de barras" />
-              <button id="adminProdBuscarBtn" type="button" class="btn-outline">Buscar</button>
-            </div>
-            <button id="adminProdNuevo" type="button" class="btn-primary">+ Nuevo producto</button>
-            <p id="adminProdResumen" class="admin-seccion"></p>
-            <ul id="adminProdLista" class="admin-lista"></ul>
-          </div>
-
-          <div id="adminProducto" class="admin-vista hidden">
-          <div class="admin-cabecera">
-            <button type="button" class="admin-atras" data-admin-ir="productos" aria-label="Volver a Productos" title="Volver">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
-            </button>
-            <h2 id="adminProductoTitulo">Nuevo producto</h2>
-          </div>
-            <div id="adminProductoCuerpo"></div>
-          </div>
-
-          <div id="adminProveedores" class="admin-vista hidden">
-          <div class="admin-cabecera">
-            <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
-            </button>
-            <h2>Proveedores</h2>
-          </div>
-            <div class="scan-row admin-buscar">
-              <label for="adminProvBuscar" class="sr-only">Buscar proveedor</label>
-              <input id="adminProvBuscar" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Busca por nombre" />
-              <button id="adminProvBuscarBtn" type="button" class="btn-outline">Buscar</button>
-            </div>
-            <button id="adminProvNuevo" type="button" class="btn-primary">+ Nuevo proveedor</button>
-            <p id="adminProvResumen" class="admin-seccion"></p>
-            <ul id="adminProvLista" class="admin-lista"></ul>
-          </div>
-
           <div id="adminCatalogo" class="admin-vista hidden">
           <div class="admin-cabecera">
             <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
@@ -400,9 +346,23 @@
             </button>
             <h2>Catálogo desde Excel</h2>
           </div>
-            <div id="catalogInfo" class="catalog-info">Cargando…</div>
-            <button id="refreshAdminButton" type="button" class="btn-outline">Recargar catálogo y usuarios</button>
-            <p class="panel-help">Vuelve a leer el Excel del catálogo (productos.csv) y la lista de usuarios. Los productos agregados aquí en la app se conservan; si el Excel ya trae el mismo producto, queda el del Excel.</p>
+            <div class="como-actualizar">
+              <p><strong>Cómo agregar productos o proveedores nuevos</strong></p>
+              <ol>
+                <li>Descarga el Excel del archivo que quieres cambiar.</li>
+                <li>Agrega lo nuevo en la primera fila vacía, al final de la tabla. No borres filas ni cambies las columnas.</li>
+                <li>Súbelo completo con «Subir actualizado». La app lo revisa y te muestra qué cambia antes de guardarlo.</li>
+              </ol>
+              <p>Cada Excel trae una hoja «Cómo llenar» que explica cada columna.</p>
+            </div>
+            <div id="archivosLista" class="archivos-lista"><p class="labels-empty">Cargando…</p></div>
+            <input id="archivoInput" type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden />
+            <details class="catalogo-detalle">
+              <summary>Versión del catálogo y avisos</summary>
+              <div id="catalogInfo" class="catalog-info">Cargando…</div>
+            </details>
+            <p id="archivosUsuarios" class="panel-help"></p>
+            <button id="refreshAdminButton" type="button" class="link-button">Volver a leer los archivos y la lista de usuarios</button>
           </div>
         </section>
       </section>
@@ -437,20 +397,6 @@
       <button id="exportButton" type="button" class="btn-outline">Descargar Excel</button>
     </dialog>
 
-    <!-- v3: nuevo proveedor (Administración) -->
-    <dialog id="proveedorDialog" class="app-dialog export-dialog" aria-labelledby="proveedorDialogTitle">
-      <button id="proveedorCerrar" type="button" class="dialog-close" aria-label="Cerrar" title="Cerrar">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
-      </button>
-      <p id="proveedorDialogTitle" class="dialog-title">Nuevo proveedor</p>
-      <label for="proveedorNombre">Nombre del proveedor *</label>
-      <input id="proveedorNombre" type="text" autocomplete="off" autocapitalize="characters" maxlength="200" placeholder="COMO APARECE EN LA FACTURA" />
-      <p class="field-help">Solo el nombre. Si ya hay uno parecido, la app lo avisa para no duplicarlo.</p>
-      <div id="proveedorAviso" class="proveedor-aviso hidden" role="alert"></div>
-      <button id="proveedorGuardar" type="button" class="btn-primary">Guardar proveedor</button>
-      <button id="proveedorCancelar" type="button" class="btn-outline">Cancelar</button>
-    </dialog>
-
     <!-- Diálogo propio (reemplaza las ventanas del navegador donde se va necesitando). -->
     <dialog id="appDialog" class="app-dialog" aria-labelledby="appDialogTitle">
       <p id="appDialogTitle" class="dialog-title"></p>
@@ -459,7 +405,7 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261202-v3o"></script>
-    <script src="/admin.js?v=20261202-v3o"></script>
+    <script src="/app.js?v=20261202-v3p"></script>
+    <script src="/admin.js?v=20261202-v3p"></script>
   </body>
 </html>

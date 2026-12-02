@@ -1666,69 +1666,35 @@ body.logged-in .action-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bot
 .registro-admin.anulado { background: #f4f5f7; }
 .registro-admin.anulado strong { text-decoration: line-through; color: #4a5368; }
 
-/* Buscar + nuevo */
-.admin-buscar { margin-bottom: 0.625rem; }
-.admin-buscar input { margin-top: 0; }
-.admin-panel > .admin-vista > .btn-primary { margin-top: 0; }
 
-/* Formulario de producto */
-.admin-form .required-note { margin-top: 0; }
-.admin-conversion { display: grid; grid-template-columns: minmax(6.5rem, 38%) 1fr; gap: 0.5rem; align-items: end; }
-.admin-conversion label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.admin-conversion select, .admin-conversion input { margin-top: 0.25rem; }
-.presentaciones { margin-top: 1rem; padding: 0.75rem; background: #f7f9ff; border: 1px solid #dfe6f5; border-radius: 12px; }
-.presentaciones .field-label { margin: 0 0 0.5rem; }
-.pres-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
-.pres-item { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; background: #ffffff; border: 1px solid #c9d6f0; border-radius: 10px; padding: 0 0.25rem 0 0.75rem; min-height: 2.75rem; }
-.pres-item .aviso-cerrar { margin: 0; }
-.pres-vacia { font-size: 0.875rem; color: #8a1c1c; }
-.pres-nueva { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.5rem; align-items: end; }
-.pres-nueva.hidden { display: none; }
-.pres-nueva label { margin-top: 0; font-size: 0.875rem; }
-.pres-nueva select, .pres-nueva input { margin-top: 0.25rem; }
-.pres-nueva button { grid-column: 1 / -1; margin-top: 0; }
-.presentaciones #apPresMostrar { margin-top: 0.5rem; }
-.presentaciones #apPresMostrar.hidden { display: none; }
-.ayuda-familia { margin-top: 0.75rem; }
-.admin-form .btn-primary { margin-top: 1rem; width: 100%; }
-.admin-form .link-danger { display: block; margin: 0.5rem auto 0; }
 
-/* Ficha de un producto del Excel (solo lectura) */
-.ficha-producto { border: 1px solid #dfe6f5; border-radius: 12px; padding: 0.75rem; background: #fbfcff; display: grid; gap: 0.25rem; }
-.ficha-nombre { font-size: 1.1rem; }
-.ficha-producto dl { margin: 0.5rem 0 0; display: grid; gap: 0.125rem; }
-.ficha-producto dt { font-size: 0.8125rem; color: #4a5368; margin-top: 0.375rem; }
-.ficha-producto dd { margin: 0; font-size: 0.9375rem; color: #14213d; }
-.aviso-excel { margin: 0.75rem 0 0; padding: 0.625rem 0.75rem; background: #eef3ff; border: 1px solid #c9d6f0; border-radius: 12px; font-size: 0.875rem; color: #3c4a63; }
-
-/* Diálogo «Nuevo proveedor» */
-.proveedor-aviso { margin-top: 0.75rem; padding: 0.625rem 0.75rem; background: #fff4d6; border: 1px solid #d49b00; border-radius: 10px; color: #5c3f00; font-size: 0.9rem; }
-.proveedor-aviso.hidden { display: none; }
-.proveedor-aviso p { margin: 0; }
-.proveedor-aviso ul { margin: 0.375rem 0; padding-left: 1.25rem; }
-.proveedor-aviso .btn-outline { margin-top: 0.25rem; }
-#proveedorDialog .btn-primary { margin-top: 0.75rem; width: 100%; }
-#proveedorDialog label { margin-top: 0.5rem; }
-
-/* v3: nuevo producto — conversión en preguntas sencillas */
+/* v3: campos que van en mayúsculas (nombres de productos y proveedores) */
 .mayusculas { text-transform: uppercase; }
-.pres-ayuda { margin: 0 0 0.5rem; font-size: 0.8125rem; color: #3c4a63; line-height: 1.35; }
-#apFactorBox .pres-ayuda { margin: 0.375rem 0 0; }
-.planta-box { margin-top: 1rem; padding: 0.75rem; background: #f7f9ff; border: 1px solid #dfe6f5; border-radius: 12px; }
-.planta-box .field-label { margin: 0 0 0.5rem; }
-.planta-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-.planta-seg button {
-  margin: 0; min-height: 3.25rem; padding: 0.375rem 0.5rem;
-  background: #ffffff; color: #14213d; border: 1.5px solid #7d879a; border-radius: 10px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem;
-  font-size: 0.9375rem; font-weight: 700; line-height: 1.15;
-}
-.planta-seg button small { font-size: 0.75rem; font-weight: 400; color: #4a5368; }
-.planta-seg button.activo { background: #1f4fcf; color: #ffffff; border-color: #1f4fcf; }
-.planta-seg button.activo small { color: #e9eefc; }
-#apPlantaOtraBox.hidden, #apFactorBox.hidden { display: none; }
-#apFactorBox label, #apPlantaOtraBox label { margin-top: 0.75rem; }
-#apFactorBox .qty-row { margin-top: 0.25rem; }
-.ejemplo-conversion { margin: 0.75rem 0 0; padding: 0.5rem 0.625rem; background: #e6f4ea; color: #14532d; border-radius: 10px; font-size: 0.875rem; line-height: 1.35; }
-.ejemplo-conversion.hidden, #apAvisoViejo.hidden { display: none; }
-#apAvisoViejo { margin: 0.75rem 0 0; }
+
+/* v3: Catálogo desde Excel — archivos para descargar y subir */
+.como-actualizar { padding: 0.75rem; background: #eef3ff; border: 1px solid #c9d6f0; border-radius: 12px; color: #3c4a63; font-size: 0.875rem; line-height: 1.4; }
+.como-actualizar p { margin: 0; }
+.como-actualizar ol { margin: 0.375rem 0; padding-left: 1.25rem; }
+.como-actualizar li { margin: 0.125rem 0; }
+.archivos-lista { margin-top: 0.75rem; display: grid; gap: 0.75rem; }
+.archivo-card { border: 1px solid #dfe6f5; border-radius: 12px; padding: 0.75rem; background: #ffffff; }
+.archivo-cab { display: flex; align-items: center; gap: 0.75rem; }
+.archivo-desc { margin: 0.5rem 0 0.25rem; font-size: 0.875rem; color: #3c4a63; }
+.archivo-estado { margin: 0 0 0.5rem; font-size: 0.8125rem; color: #4a5368; }
+.archivo-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.archivo-botones button { margin: 0; padding: 0.5rem; font-size: 0.9375rem; }
+.archivo-revision { margin-top: 0.75rem; }
+.archivo-revision.hidden { display: none; }
+.archivo-revision > button { margin-top: 0.5rem; }
+.revision-error { padding: 0.625rem 0.75rem; background: #fde8e8; border: 1px solid #c62828; border-radius: 10px; color: #8a1c1c; font-size: 0.875rem; }
+.revision-error p { margin: 0; }
+.revision-error ul { margin: 0.375rem 0 0; padding-left: 1.25rem; max-height: 14rem; overflow-y: auto; }
+.revision-ok { padding: 0.625rem 0.75rem; background: #e6f4ea; border: 1px solid #9fcaa8; border-radius: 10px; color: #14532d; font-size: 0.875rem; }
+.revision-ok p { margin: 0; }
+.revision-cambios { margin: 0.375rem 0 0; padding-left: 1.1rem; }
+.revision-cambios ul { margin: 0.125rem 0 0.25rem; padding-left: 1.1rem; font-size: 0.8125rem; color: #1f3d2a; }
+.revision-cambios .revision-quita { color: #8a1c1c; }
+.revision-aviso { margin-top: 0.5rem !important; color: #5c3f00; background: #fff4d6; border-radius: 8px; padding: 0.375rem 0.5rem; }
+.catalogo-detalle { margin-top: 1rem; border: 1px solid #dfe6f5; border-radius: 12px; padding: 0.5rem 0.75rem; }
+.catalogo-detalle summary { font-weight: 700; cursor: pointer; min-height: 2.25rem; display: flex; align-items: center; }
+#archivosUsuarios { margin-top: 0.75rem; }

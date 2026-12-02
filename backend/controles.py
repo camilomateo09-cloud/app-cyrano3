@@ -19,7 +19,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from backend.database import INSUMOS_DIR
+from backend.database import ruta_insumo
 
 # punto del checklist → (columna del CSV, campo del ingreso, nombre que ve el operador)
 PUNTOS = {
@@ -33,7 +33,7 @@ _cache: dict[str, Any] = {"mtime": None, "tabla": None}
 
 
 def _ruta() -> Path:
-    return Path(os.getenv("CYRANO_CONTROLES_CSV") or INSUMOS_DIR / "controles_calidad.csv")
+    return Path(os.getenv("CYRANO_CONTROLES_CSV") or ruta_insumo("controles_calidad.csv"))
 
 
 def tabla() -> dict[str, Any]:

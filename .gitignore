@@ -7,3 +7,5 @@ __pycache__/
 *.db-wal
 *.db-shm
 *.bak
+# v3: archivos del catálogo subidos desde Administración (viven junto a la base)
+insumos_subidos/

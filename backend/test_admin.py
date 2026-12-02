@@ -1,8 +1,12 @@
-"""v3 · Administración: ingresos por persona, productos y proveedores agregados en la app."""
+"""v3 · Administración: ingresos por persona y archivos del catálogo (descargar Excel y subirlo)."""
 
-import backend.database as database
+import io
+import shutil
+
+from openpyxl import load_workbook
+
 from backend._cliente_pruebas import ClienteConSesion
-from backend.database import get_connection, init_db
+from backend.database import carpeta_subidos, get_connection, init_db, load_proveedores
 from backend.main import ahora_iso, app
 
 client = ClienteConSesion(app)
@@ -16,109 +20,136 @@ def setup_function() -> None:
     conn = get_connection()
     for tabla in ("ingresos", "recepciones", "pendientes"):
         conn.execute(f"DELETE FROM {tabla}")
-    conn.execute("DELETE FROM productos WHERE origen = 'app'")
-    conn.execute("DELETE FROM proveedores WHERE origen = 'app'")
     conn.execute("INSERT OR REPLACE INTO sesiones (session_id, usuario_nombre, created_at) VALUES (?, 'Camilo', ?)", (ADMIN, ahora_iso()))
     conn.execute("INSERT OR REPLACE INTO sesiones (session_id, usuario_nombre, created_at) VALUES (?, 'Jose', ?)", (OPER, ahora_iso()))
     conn.commit()
     conn.close()
 
 
-def nuevo(**cambios):
-    datos = {
-        "codigo_cyrano": "LAC901", "nombre_producto": "Yogur de prueba 1 L", "proveedor": "vita alimentos c.a",
-        "codigo_barra": "", "unidad_planta": "l", "factor_conversion": 1,
-        "presentaciones": [{"unidad_llega": "unidad", "cantidad_por_caja": 1}, {"unidad_llega": "caja", "cantidad_por_caja": 12}],
-    }
-    datos.update(cambios)
-    return datos
+def teardown_function() -> None:
+    # Las demás pruebas usan los archivos que vienen con el código: se borra lo subido y se recarga.
+    shutil.rmtree(carpeta_subidos(), ignore_errors=True)
+    conn = get_connection()
+    conn.execute("DELETE FROM proveedores")
+    load_proveedores(conn.cursor())
+    conn.commit()
+    conn.close()
+    init_db()
+
+
+def excel(clave):
+    r = client.get(f"/api/admin/archivos/{clave}/excel", headers=H_ADMIN)
+    assert r.status_code == 200, r.text
+    return load_workbook(io.BytesIO(r.content))
+
+
+def subir(clave, libro, aplicar=False, nombre="archivo.xlsx"):
+    salida = io.BytesIO()
+    libro.save(salida)
+    return client.post(f"/api/admin/archivos/{clave}", params={"aplicar": aplicar, "nombre": nombre}, content=salida.getvalue(),
+                       headers={**H_ADMIN, "Content-Type": "application/octet-stream"})
 
 
 def test_solo_el_administrador_entra():
-    r = client.get("/api/admin/inicio", headers={"X-Session-Id": OPER})
-    assert r.status_code == 403
+    assert client.get("/api/admin/inicio", headers={"X-Session-Id": OPER}).status_code == 403
+    assert client.get("/api/admin/archivos", headers={"X-Session-Id": OPER}).status_code == 403
     r = client.get("/api/admin/inicio", headers=H_ADMIN)
     assert r.status_code == 200 and r.json()["productos"] > 1000 and r.json()["proveedores"] > 100
 
 
-def test_agregar_producto_con_presentaciones_y_se_puede_escanear_y_buscar():
-    r = client.post("/api/admin/productos", json=nuevo(codigo_barra="7861234567898"), headers=H_ADMIN)
+def test_lista_los_archivos_y_descarga_el_excel_con_la_guia():
+    lista = client.get("/api/admin/archivos", headers=H_ADMIN).json()
+    claves = {a["clave"]: a for a in lista["archivos"]}
+    assert set(claves) == {"productos", "proveedores", "producto_proveedor", "controles_calidad"}
+    assert claves["productos"]["filas"] == 1417 and claves["productos"]["subido"] is None and lista["usuarios"] == 4
+    libro = excel("productos")
+    hoja = libro["Datos"]
+    assert [c.value for c in hoja[1]][:3] == ["id", "codigo_cyrano", "nombre_producto"] and hoja.max_row == 1418
+    assert "Cómo llenar" in libro.sheetnames
+    # Los códigos de barras van como texto (no pierden ceros ni pasan a notación científica).
+    assert isinstance(hoja.cell(row=2, column=4).value, str) and hoja.cell(row=2, column=4).number_format == "@"
+
+
+def test_subir_productos_con_una_fila_nueva_al_final():
+    libro = excel("productos")
+    hoja = libro["Datos"]
+    hoja.append(["", "lac901", "Yogur de prueba 1 L", "7861234567898", "vita alimentos c.a", "caja", "", "l", 1, 12, "", ""])
+    r = subir("productos", libro)
     assert r.status_code == 200, r.text
-    p = r.json()["producto"]
-    assert p["codigo_cyrano"] == "LAC901" and p["origen"] == "app" and p["proveedor"] == "VITA ALIMENTOS C.A"
-    assert p["presentaciones"] == [{"unidad_llega": "unidad", "cantidad_por_caja": 1}, {"unidad_llega": "caja", "cantidad_por_caja": 12}]
-    # Ya lo encuentra quien recibe (por código de barras y por nombre).
-    scan = client.get("/api/products/scan", params={"code": "7861234567898", "session_id": OPER})
-    assert scan.status_code == 200 and any(x["codigo_cyrano"] == "LAC901" for x in scan.json()["productos"]), scan.text
-    lista = client.get("/api/admin/productos", headers=H_ADMIN).json()
-    assert lista["productos"][0]["codigo_cyrano"] == "LAC901" and lista["agregados_app"] == 1
-    assert client.get("/api/admin/productos", params={"q": "yogur prueba"}, headers=H_ADMIN).json()["productos"][0]["codigo_cyrano"] == "LAC901"
-    # El catálogo del equipo cambia de huella para que el EDA52 lo baje.
+    d = r.json()
+    assert d["errores"] == [] and d["nuevos"]["cantidad"] == 1 and d["quitados"]["cantidad"] == 0 and d["aplicado"] is False
+    assert d["cambiados"]["cantidad"] == 0  # descargar y volver a subir no cambia lo que ya estaba
+    assert d["nuevos"]["muestra"] == ["LAC901 YOGUR DE PRUEBA 1 L"]
+    # Revisar no cambia nada; al aplicar se guarda y ya se puede escanear.
+    assert client.get("/api/products/scan", params={"code": "7861234567898", "session_id": OPER}).json()["productos"] == []
+    r = subir("productos", libro, aplicar=True)
+    assert r.status_code == 200 and r.json()["aplicado"] is True, r.text
+    scan = client.get("/api/products/scan", params={"code": "7861234567898", "session_id": OPER}).json()["productos"]
+    assert scan and scan[0]["codigo_cyrano"] == "LAC901" and scan[0]["cantidad_por_caja"] == 12
+    lista = {a["clave"]: a for a in client.get("/api/admin/archivos", headers=H_ADMIN).json()["archivos"]}
+    assert lista["productos"]["filas"] == 1418 and lista["productos"]["subido"]["usuario"] == "Camilo"
+    assert "(subido)" in client.get("/api/admin/catalogo", headers=H_ADMIN).json()["version"]
+
+
+def test_subir_productos_con_errores_no_guarda():
+    libro = excel("productos")
+    hoja = libro["Datos"]
+    hoja.append(["", "LAC902", "YOGUR MALO", "", "VITA ALIMENTOS C.A", "camion", 1, "l", 0, 2.5, "", ""])
+    d = subir("productos", libro, aplicar=True).json()
+    assert d["aplicado"] is False
+    texto = " | ".join(d["errores"])
+    for parte in ("camion", "factor", "entero"):
+        assert parte in texto, (parte, texto)
+
+
+def test_archivo_incompleto_o_con_columnas_cambiadas():
+    libro = excel("productos")
+    hoja = libro["Datos"]
+    hoja.delete_rows(500, 1000)  # como si tuviera un filtro puesto
+    d = subir("productos", libro, aplicar=True).json()
+    assert d["aplicado"] is False and "parece incompleto" in d["errores"][0]
+    libro = excel("proveedores")
+    libro["Datos"].cell(row=1, column=1).value = "nombre"
+    r = subir("proveedores", libro)
+    assert r.status_code == 422 and "Faltan columnas: proveedor" in r.json()["detail"]
+
+
+def test_subir_proveedores_agrega_al_final_en_mayusculas():
+    libro = excel("proveedores")
+    libro["Datos"].append(["Distribuidora Andina de Lácteos", None, None])
+    d = subir("proveedores", libro, aplicar=True).json()
+    assert d["aplicado"] and d["nuevos"]["muestra"] == ["DISTRIBUIDORA ANDINA DE LÁCTEOS"]
+    assert "DISTRIBUIDORA ANDINA DE LÁCTEOS" in client.get("/api/proveedores", headers={"X-Session-Id": OPER}).json()
+    libro["Datos"].append(["distribuidora andina de lácteos", 0, None])
+    d = subir("proveedores", libro).json()
+    assert any("repetido" in e for e in d["errores"])
+
+
+def test_controles_y_csv_de_excel_en_espanol():
+    # CSV con «;» y coma decimal, como lo guarda Excel en español.
+    csv_texto = "familia;grupo;empaque;sin_humedad;temperatura;aspecto_olor;documentacion\nLAC;Refrigerados;1;1;1;1;1\n"
+    r = client.post("/api/admin/archivos/controles_calidad", params={"nombre": "controles.csv"}, content=csv_texto.encode("cp1252"),
+                    headers={**H_ADMIN, "Content-Type": "application/octet-stream"})
+    assert r.status_code == 200 and any("«*»" in e for e in r.json()["errores"])
+    csv_texto += "*;Otros;1;0;0;0;si\n"
+    r = client.post("/api/admin/archivos/controles_calidad", params={"nombre": "controles.csv", "aplicar": True}, content=csv_texto.encode("cp1252"),
+                    headers={**H_ADMIN, "Content-Type": "application/octet-stream"})
+    d = r.json()
+    assert r.status_code == 200 and d["errores"] == [] or "parece incompleto" in d["errores"][0]
+
+
+def test_los_productos_agregados_antes_en_la_app_se_quitan():
     conn = get_connection()
-    huella = database.huella_equipo(conn)
-    conn.close()
-    assert "|app:1:" in huella.replace("|app:2:", "|app:1:")
-
-
-def test_validaciones_del_producto():
-    casos = [
-        (nuevo(codigo_cyrano="LAC-9"), "letras y después números"),
-        (nuevo(codigo_cyrano="CAR017"), "ya existe"),
-        (nuevo(proveedor="PROVEEDOR QUE NO EXISTE"), "Agrégalo primero"),
-        (nuevo(codigo_barra="7861234567890"), "debería ser 8"),
-        (nuevo(codigo_barra="8410783306916"), "ya es de CAR017"),
-        (nuevo(factor_conversion=0), "cuántos litros tiene 1 unidad"),
-        (nuevo(unidad_planta="kg", factor_conversion=None), "cuánto pesa 1 unidad en kg"),
-        (nuevo(presentaciones=[]), "al menos una"),
-        (nuevo(presentaciones=[{"unidad_llega": "camion", "cantidad_por_caja": 1}]), "no es una unidad"),
-        (nuevo(presentaciones=[{"unidad_llega": "caja", "cantidad_por_caja": 2.5}]), "entero"),
-        (nuevo(presentaciones=[{"unidad_llega": "caja", "cantidad_por_caja": 6}, {"unidad_llega": "caja", "cantidad_por_caja": 6}]), "repetida"),
-    ]
-    for datos, texto in casos:
-        r = client.post("/api/admin/productos", json=datos, headers=H_ADMIN)
-        assert r.status_code in (409, 422) and texto in r.json()["detail"], (texto, r.text)
-
-
-def test_editar_y_quitar_solo_los_de_la_app():
-    assert client.post("/api/admin/productos", json=nuevo(), headers=H_ADMIN).status_code == 200
-    r = client.put("/api/admin/productos/LAC901", json=nuevo(nombre_producto="Yogur natural 1 L",
-                   presentaciones=[{"unidad_llega": "caja", "cantidad_por_caja": 6}]), headers=H_ADMIN)
-    assert r.status_code == 200, r.text
-    assert r.json()["producto"]["nombre_producto"] == "YOGUR NATURAL 1 L"  # siempre en mayúsculas
-    assert r.json()["producto"]["presentaciones"] == [{"unidad_llega": "caja", "cantidad_por_caja": 6}]
-    # Los del Excel no se editan ni se quitan desde la app.
-    r = client.put("/api/admin/productos/CAR017", json=nuevo(codigo_cyrano="CAR017"), headers=H_ADMIN)
-    assert r.status_code == 409 and "Excel" in r.json()["detail"]
-    assert client.delete("/api/admin/productos/CAR017", headers=H_ADMIN).status_code == 409
-    assert client.delete("/api/admin/productos/LAC901", headers=H_ADMIN).status_code == 200
-    assert client.get("/api/admin/productos/LAC901", headers=H_ADMIN).status_code == 404
-
-
-def test_al_recargar_el_excel_se_conservan_los_de_la_app():
-    assert client.post("/api/admin/productos", json=nuevo(), headers=H_ADMIN).status_code == 200
-    conn = get_connection()
-    conn.execute("UPDATE catalogo_version SET huella = 'otra' WHERE id = 1")  # fuerza a releer el Excel
+    conn.execute(
+        """INSERT INTO productos (id, codigo_cyrano, nombre_producto, proveedor, unidad_llega, cantidad_asociada, unidad_planta,
+           factor_conversion, cantidad_por_caja, origen) VALUES (1000100, 'MA2003', 'Manjar de Leche', 'VITA ALIMENTOS C.A', 'unidad', 1, 'paquete', 2.5, 1, 'app')"""
+    )
     conn.commit()
     conn.close()
-    assert client.post("/api/admin/reload", headers=H_ADMIN).status_code == 200
-    p = client.get("/api/admin/productos/LAC901", headers=H_ADMIN)
-    assert p.status_code == 200 and len(p.json()["presentaciones"]) == 2
-    assert client.get("/api/admin/catalogo", headers=H_ADMIN).json()["productos_app"] == 1
-
-
-def test_proveedores_nuevo_igual_y_parecido():
-    r = client.post("/api/admin/proveedores", json={"nombre": "Distribuidora Andina de Lácteos"}, headers=H_ADMIN)
-    assert r.status_code == 200 and r.json()["nombre"] == "DISTRIBUIDORA ANDINA DE LÁCTEOS"
-    assert "DISTRIBUIDORA ANDINA DE LÁCTEOS" in client.get("/api/proveedores", headers={"X-Session-Id": OPER}).json()
-    # Igual (aunque cambie S.A. / mayúsculas): no se duplica.
-    r = client.post("/api/admin/proveedores", json={"nombre": "Vita Alimentos"}, headers=H_ADMIN)
-    assert r.status_code == 409 and r.json()["detail"]["tipo"] == "existe"
-    # Parecido: avisa, y con confirmar se guarda igual.
-    r = client.post("/api/admin/proveedores", json={"nombre": "Distribuidora Andina Lacteo"}, headers=H_ADMIN)
-    assert r.status_code == 409 and r.json()["detail"]["tipo"] == "parecido"
-    assert client.post("/api/admin/proveedores", json={"nombre": "Distribuidora Andina Lacteo", "confirmar": True}, headers=H_ADMIN).status_code == 200
-    lista = client.get("/api/admin/proveedores", headers=H_ADMIN).json()
-    assert lista["agregados_app"] == 2 and lista["proveedores"][0]["origen"] == "app"
+    init_db()
+    conn = get_connection()
+    assert conn.execute("SELECT COUNT(*) FROM productos WHERE codigo_cyrano = 'MA2003'").fetchone()[0] == 0
+    conn.close()
 
 
 def test_ingresos_por_persona_y_detalle():
@@ -148,21 +179,3 @@ def test_ingresos_por_persona_y_detalle():
     assert d["totales"] == {"ingresos": 2, "aprobados": 1, "cuarentena": 1, "rechazados": 0, "anulados": 0}
     assert d["recepciones"][0]["proveedor"] == "HAYFI S.A" and len(d["recepciones"][0]["ingresos"]) == 2
     assert client.get("/api/admin/personas", params={"fecha": "2020-02-30"}, headers=H_ADMIN).status_code == 422
-
-
-def test_contado_por_unidades_vale_1_y_nombre_en_mayusculas():
-    r = client.post("/api/admin/productos", json=nuevo(codigo_cyrano="MA2003", nombre_producto="Manjar de Leche", unidad_planta="paquete",
-                    factor_conversion=2.5, presentaciones=[{"unidad_llega": "unidad", "cantidad_por_caja": 1}]), headers=H_ADMIN)
-    assert r.status_code == 200, r.text
-    p = r.json()["producto"]
-    assert p["nombre_producto"] == "MANJAR DE LECHE" and p["factor_conversion"] == 1.0
-
-
-def teardown_module() -> None:
-    # Las demás pruebas cuentan el catálogo del Excel: se quitan los agregados aquí.
-    conn = get_connection()
-    conn.execute("DELETE FROM productos WHERE origen = 'app'")
-    conn.execute("DELETE FROM proveedores WHERE origen = 'app'")
-    conn.execute("DELETE FROM producto_proveedor WHERE entradas = 0 AND ultima_entrada IS NULL")
-    conn.commit()
-    conn.close()
