@@ -1580,3 +1580,19 @@ body.logged-in .action-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bot
 }
 .export-dialog .export-row { margin-bottom: 0.75rem; }
 .export-dialog #exportMessage { margin: 0 0 0.5rem; }
+
+/* v3: «×» dentro del campo para borrar todo de un toque (proveedor y producto) */
+.clearable { position: relative; display: block; margin-top: 0.5rem; }
+.clearable > input { padding-right: 2.75rem; width: 100%; box-sizing: border-box; margin-top: 0; }
+.scan-row .clearable { margin-top: 0; }
+.clear-button {
+  position: absolute; top: 50%; right: 0.25rem; transform: translateY(-50%);
+  width: 2.5rem; min-width: 2.5rem; height: 2.5rem; min-height: 2.5rem;
+  margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: #5a6478; border: none; border-radius: 999px;
+}
+.clear-button:hover, .clear-button:active { background: #eef1f6; }
+.clear-button:focus-visible { outline: 3px solid #1f4fcf; }
+.clearable > input:placeholder-shown ~ .clear-button { display: none; }
+#recProveedor::-webkit-calendar-picker-indicator { display: none !important; opacity: 0; }

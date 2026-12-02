@@ -275,7 +275,7 @@ function showTab(target) {
   document.querySelectorAll(".panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === target);
   });
-  if (target === "scannerPanel") focusScanner();
+  if (target === "scannerPanel") { refreshLlegada(); focusScanner(); }
   updateActionBar();
 }
 
@@ -623,7 +623,7 @@ function showFieldHelp(input) {
     hint.id = `${input.id}Ayuda`;
     hint.className = "field-help";
     // Va debajo de la fila completa si el campo comparte fila (cantidad + unidad, tipo + número, escanear + Buscar).
-    const ancla = input.closest(".qty-row, .doc-row, .scan-row, .pin-boxes") || input;
+    const ancla = input.closest(".qty-row, .doc-row, .scan-row, .pin-boxes, .clearable") || input;
     ancla.insertAdjacentElement("afterend", hint);
     const previo = input.getAttribute("aria-describedby");
     input.setAttribute("aria-describedby", previo ? `${previo} ${hint.id}` : hint.id);
@@ -878,6 +878,7 @@ function abrirRecepcionSinConexion({ proveedor, documento_tipo, documento_numero
   elements.recProveedor.value = "";
   elements.recDocNumero.value = "";
   elements.recLlegada.value = "";
+  llegadaManual = false;
   renderReception();
   notify(`Recepción abierta en este equipo: ${proveedor} · ${docLabel(documento_tipo)} ${documento_numero}. Se envía sola cuando vuelva la red.`, "warn");
   focusScanner();
@@ -1006,6 +1007,17 @@ function minutesBetween(a, b) {
   return Math.round((new Date(b) - new Date(a)) / 60000);
 }
 
+// v3: «Hora de recepción» se mantiene en la hora actual mientras no haya recepción abierta y la
+// persona no la haya cambiado a mano (antes se quedaba con la hora en que se mostró la pantalla).
+let llegadaManual = false;
+function refreshLlegada() {
+  if (state.reception) return;
+  if (!elements.recLlegada.value) llegadaManual = false;
+  if (llegadaManual || document.activeElement === elements.recLlegada) return;
+  const ahora = nowHHMM();
+  if (elements.recLlegada.value !== ahora) elements.recLlegada.value = ahora;
+}
+
 function nowHHMM() {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -1042,7 +1054,7 @@ function renderReception() {
   elements.receptionNew.classList.toggle("hidden", Boolean(rec));
   elements.receptionOpen.classList.toggle("hidden", !rec);
   if (!rec) {
-    if (!elements.recLlegada.value) elements.recLlegada.value = nowHHMM();
+    refreshLlegada();
     renderPendingCards();
     updateActionBar();
     return;
@@ -1128,6 +1140,7 @@ async function openReception() {
     elements.recProveedor.value = "";
     elements.recDocNumero.value = "";
     elements.recLlegada.value = "";
+    llegadaManual = false;
     renderReception();
     notify(`Recepción abierta: ${data.proveedor} · ${docLabel(data.documento_tipo)} ${data.documento_numero}. Escanea los productos.`, "ok");
     focusScanner();
@@ -1544,6 +1557,62 @@ function hideAutocomplete() {
 
 // El mismo campo sirve para escanear y para buscar por nombre: solo se busca por nombre
 // cuando lo escrito tiene letras (el escáner manda solo números), desde 2 caracteres.
+// ---------- v3 · Buscar solo al escanear o al escribir un código completo ----------
+// Algunos lectores escriben el código sin «Enter»; y a mano la persona pone el número y espera.
+// · Ráfaga (lector o pegar): los caracteres llegan casi juntos → se busca al terminar la ráfaga.
+// · A mano: si el número ya es un código de barras del catálogo del equipo → se busca solo.
+// El «Enter» y «Buscar» siguen funcionando igual (cancelan la búsqueda automática pendiente).
+const autoScan = { tiempos: [], timer: null };
+function onBarcodeTyping(event) {
+  const term = elements.barcodeInput.value.trim();
+  const ahora = performance.now();
+  window.clearTimeout(autoScan.timer);
+  if (!term) { autoScan.tiempos = []; return; }
+  const pegado = event && (event.inputType === "insertFromPaste" || (event.data && event.data.length >= 4));
+  autoScan.tiempos.push(ahora);
+  if (autoScan.tiempos.length > 60) autoScan.tiempos.shift();
+  if (looksLikeName(term)) return; // nombre: lo maneja el autocompletado
+  const n = Math.min(autoScan.tiempos.length, term.length);
+  const recientes = autoScan.tiempos.slice(-n);
+  const rafaga = pegado || (n >= 6 && (recientes[n - 1] - recientes[0]) / (n - 1) < 40);
+  if (rafaga && term.length >= 6) {
+    autoScan.timer = window.setTimeout(() => autoSearch(term), 150);
+    return;
+  }
+  if (/^\d{8,14}$/.test(term) && OFF.hayCatalogo() && OFF.buscarPorCodigo(term).productos.length) {
+    autoScan.timer = window.setTimeout(() => autoSearch(term), 450);
+  }
+}
+function autoSearch(term) {
+  if (elements.barcodeInput.value.trim() !== term) return;
+  autoScan.tiempos = [];
+  hideAutocomplete();
+  searchByBarcode();
+}
+
+// v3: botón «×» dentro del campo para borrar todo de un toque (proveedor, producto).
+// Se oculta solo cuando el campo está vacío (CSS :placeholder-shown), aunque el valor cambie por código.
+function addClearButton(input, alBorrar) {
+  const envoltura = document.createElement("div");
+  envoltura.className = "clearable";
+  input.parentNode.insertBefore(envoltura, input);
+  envoltura.appendChild(input);
+  const boton = document.createElement("button");
+  boton.type = "button";
+  boton.className = "clear-button";
+  boton.setAttribute("aria-label", "Borrar lo escrito");
+  boton.title = "Borrar";
+  boton.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>';
+  boton.addEventListener("mousedown", (event) => event.preventDefault()); // no quita el foco del campo
+  boton.addEventListener("click", () => {
+    input.value = "";
+    clearInvalid(input);
+    if (alBorrar) alBorrar();
+    input.focus();
+  });
+  envoltura.appendChild(boton);
+}
+
 function looksLikeName(term) {
   return /[a-záéíóúñ]/i.test(term) && term.length >= 2 && !/^\(?\d{2}\)?\d{8,}/.test(term);
 }
@@ -2611,6 +2680,7 @@ function resetToLogin() {
   clearSession();
   state.unsynced.clear();
   state.reception = null;
+  llegadaManual = false;
   document.body.classList.remove("no-reception");
   state.user = null;
   state.selectedProduct = null;
@@ -2687,6 +2757,7 @@ function attachEvents() {
   elements.barcodeInput.addEventListener("keydown", (event) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
+    window.clearTimeout(autoScan.timer); // v3: con «Enter» se busca ya, sin esperar la búsqueda automática
     const term = elements.barcodeInput.value.trim();
     // Si se está buscando por nombre y hay resultados, Enter elige el primero.
     if (looksLikeName(term) && autocompleteResults.length) {
@@ -2734,6 +2805,13 @@ function attachEvents() {
     });
   });
   elements.barcodeInput.addEventListener("input", onAutocompleteInput);
+  elements.barcodeInput.addEventListener("input", onBarcodeTyping);
+  elements.searchBarcodeButton.addEventListener("click", () => window.clearTimeout(autoScan.timer));
+  addClearButton(elements.barcodeInput, () => { window.clearTimeout(autoScan.timer); autoScan.tiempos = []; hideAutocomplete(); });
+  addClearButton(elements.recProveedor);
+  ["input", "change"].forEach((tipo) => elements.recLlegada.addEventListener(tipo, () => { llegadaManual = Boolean(elements.recLlegada.value); }));
+  window.setInterval(refreshLlegada, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshLlegada(); });
   elements.barcodeInput.addEventListener("blur", () => {
     // Delay para permitir el toque sobre un item antes de ocultar.
     window.setTimeout(hideAutocomplete, 150);
