@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from backend.catalogo import digito_valido
 from backend.claves import HASH_RELLENO, INTENTOS_MAXIMOS, MINUTOS_BLOQUEO, verificar_pin
-from backend.database import base_persistente, get_connection, init_db
+from backend.database import base_persistente, get_connection, huella_equipo, init_db
 from backend.gs1 import gtins_equivalentes, leer_gs1
 from backend.controles import controles_de, tabla as tabla_controles, validar_controles
 from backend.printer import build_label_zpl, label_size, printer_info, send_zpl
@@ -540,6 +540,8 @@ def admin_catalogo() -> dict[str, Any]:
         datos["codigos_con_proveedor"] = conn.execute(
             "SELECT COUNT(DISTINCT codigo_cyrano) FROM productos WHERE codigo_cyrano IN (SELECT codigo FROM producto_proveedor)"
         ).fetchone()[0]
+        # v3: productos agregados desde Administración (se conservan al recargar el Excel).
+        datos["productos_app"] = conn.execute("SELECT COUNT(DISTINCT codigo_cyrano) FROM productos WHERE origen = 'app'").fetchone()[0]
     finally:
         conn.close()
     return datos
@@ -622,8 +624,9 @@ def catalogo_para_equipo(huella: str | None = Query(default=None)) -> dict[str, 
     conn = get_connection()
     try:
         version = conn.execute("SELECT version, huella FROM catalogo_version WHERE id = 1").fetchone()
-        if version and huella and huella == version["huella"]:
-            return {"sin_cambios": True, "huella": version["huella"], "version": version["version"]}
+        huella_actual = huella_equipo(conn)  # v3: incluye los productos agregados en Administración
+        if version and huella and huella == huella_actual:
+            return {"sin_cambios": True, "huella": huella_actual, "version": version["version"]}
         columnas = ("id", "codigo_cyrano", "nombre_producto", "codigo_barra", "proveedor", "unidad_llega", "cantidad_asociada",
                     "unidad_planta", "factor_conversion", "cantidad_por_caja", "codigo_sap")
         productos = [dict(r) for r in conn.execute(f"SELECT {', '.join(columnas)} FROM productos ORDER BY id").fetchall()]
@@ -635,7 +638,7 @@ def catalogo_para_equipo(huella: str | None = Query(default=None)) -> dict[str, 
         codigos = {p["codigo_cyrano"] for p in productos}
         return {
             "sin_cambios": False,
-            "huella": version["huella"] if version else "",
+            "huella": huella_actual,
             "version": version["version"] if version else "",
             "productos": productos,
             "proveedores": {c: v for c, v in trae.items() if c in codigos},
@@ -1363,5 +1366,10 @@ def print_label(payload: PrintLabelPayload) -> dict[str, Any]:
         respuesta["printer"] = info
     return respuesta
 
+
+# v3: Administración (ingresos por persona, productos y proveedores). Va antes de la carpeta de la app.
+from backend.admin_api import router as admin_router  # noqa: E402
+
+app.include_router(admin_router)
 
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

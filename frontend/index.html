@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icono-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261202-v3m" />
+    <link rel="stylesheet" href="/styles.css?v=20261202-v3n" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -293,26 +293,116 @@
           <div id="zplPreview" class="result-card hidden"></div>
         </section>
 
-        <section id="adminPanel" class="panel">
-          <h2>Panel de administración</h2>
-          <p id="adminIntro">Aquí se revisa lo registrado, el catálogo, los lotes en cuarentena y la impresora.</p>
-          <div class="admin-filters">
-            <select id="adminUserFilter">
-              <option value="">Todos los usuarios</option>
-            </select>
-            <button id="refreshAdminButton">Recargar catálogo y usuarios</button>
+        <!-- v3: Administración con 4 opciones (diseño de Penpot, página «Propuesta · Administración»):
+             ingresos por persona, productos, proveedores y catálogo desde el Excel. -->
+        <section id="adminPanel" class="panel admin-panel">
+          <div id="adminInicio" class="admin-vista">
+            <h2 class="admin-titulo">Administración</h2>
+            <p id="adminFecha" class="admin-fecha"></p>
+            <p id="adminTemporal" class="catalog-reject hidden">Los datos de este servidor son temporales: se borran cuando se reinicia. En Railway hay que conectar un disco (volumen) al servicio.</p>
+            <p class="admin-seccion">Revisar</p>
+          <button type="button" class="menu-opcion" data-admin-ir="personas">
+            <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span class="menu-textos"><strong>Ingresos por persona</strong><span id="adminDet-personas">Quién registró qué, por día</span></span>
+            <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+            <p class="admin-seccion">Base de datos</p>
+          <button type="button" class="menu-opcion" data-admin-ir="productos">
+            <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>
+            <span class="menu-textos"><strong>Productos</strong><span id="adminDet-productos">Agregar o editar</span></span>
+            <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+          <button type="button" class="menu-opcion" data-admin-ir="proveedores">
+            <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></span>
+            <span class="menu-textos"><strong>Proveedores</strong><span id="adminDet-proveedores">Agregar o editar</span></span>
+            <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+          <button type="button" class="menu-opcion" data-admin-ir="catalogo">
+            <span class="menu-icono"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/></svg></span>
+            <span class="menu-textos"><strong>Catálogo desde Excel</strong><span id="adminDet-catalogo">Versión y recarga</span></span>
+            <svg class="menu-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
           </div>
-          <div id="adminSummary" class="result-card"></div>
-          <!-- P16: lotes en cuarentena, para liberarlos o rechazarlos con motivo. -->
-          <div class="admin-cuarentena">
-            <h3>Lotes en cuarentena</h3>
-            <ul id="quarantineList" class="labels-list"></ul>
+
+          <div id="adminPersonas" class="admin-vista hidden">
+          <div class="admin-cabecera">
+            <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <h2>Ingresos por persona</h2>
           </div>
-          <!-- P13: datos técnicos de la impresora, solo para el administrador. -->
-          <div class="admin-printer">
-            <h3>Impresora Zebra</h3>
-            <p id="printerConfig" class="printer-config"></p>
-            <label class="checkbox-row"><input id="printTestMode" type="checkbox" /> Modo prueba: en «Etiquetas» se muestra el ZPL en vez de imprimir</label>
+            <label for="adminDia">Día</label>
+            <input id="adminDia" type="date" />
+            <div id="adminPersonasDatos" class="admin-datos"></div>
+            <p class="admin-seccion">Toca una persona para ver sus ingresos</p>
+            <ul id="adminPersonasLista" class="admin-lista"></ul>
+          </div>
+
+          <div id="adminPersona" class="admin-vista hidden">
+          <div class="admin-cabecera">
+            <button type="button" class="admin-atras" data-admin-ir="personas" aria-label="Volver a Ingresos por persona" title="Volver">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <h2 id="adminPersonaTitulo">Ingresos</h2>
+          </div>
+            <div id="adminPersonaDatos" class="admin-datos"></div>
+            <div id="adminPersonaLista"></div>
+          </div>
+
+          <div id="adminProductos" class="admin-vista hidden">
+          <div class="admin-cabecera">
+            <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <h2>Productos</h2>
+          </div>
+            <div class="scan-row admin-buscar">
+              <label for="adminProdBuscar" class="sr-only">Buscar producto</label>
+              <input id="adminProdBuscar" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Código, nombre o código de barras" />
+              <button id="adminProdBuscarBtn" type="button" class="btn-outline">Buscar</button>
+            </div>
+            <button id="adminProdNuevo" type="button" class="btn-primary">+ Nuevo producto</button>
+            <p id="adminProdResumen" class="admin-seccion"></p>
+            <ul id="adminProdLista" class="admin-lista"></ul>
+          </div>
+
+          <div id="adminProducto" class="admin-vista hidden">
+          <div class="admin-cabecera">
+            <button type="button" class="admin-atras" data-admin-ir="productos" aria-label="Volver a Productos" title="Volver">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <h2 id="adminProductoTitulo">Nuevo producto</h2>
+          </div>
+            <div id="adminProductoCuerpo"></div>
+          </div>
+
+          <div id="adminProveedores" class="admin-vista hidden">
+          <div class="admin-cabecera">
+            <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <h2>Proveedores</h2>
+          </div>
+            <div class="scan-row admin-buscar">
+              <label for="adminProvBuscar" class="sr-only">Buscar proveedor</label>
+              <input id="adminProvBuscar" type="text" enterkeyhint="search" autocomplete="off" spellcheck="false" placeholder="Busca por nombre" />
+              <button id="adminProvBuscarBtn" type="button" class="btn-outline">Buscar</button>
+            </div>
+            <button id="adminProvNuevo" type="button" class="btn-primary">+ Nuevo proveedor</button>
+            <p id="adminProvResumen" class="admin-seccion"></p>
+            <ul id="adminProvLista" class="admin-lista"></ul>
+          </div>
+
+          <div id="adminCatalogo" class="admin-vista hidden">
+          <div class="admin-cabecera">
+            <button type="button" class="admin-atras" data-admin-ir="inicio" aria-label="Volver a Administración" title="Volver">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+            </button>
+            <h2>Catálogo desde Excel</h2>
+          </div>
+            <div id="catalogInfo" class="catalog-info">Cargando…</div>
+            <button id="refreshAdminButton" type="button" class="btn-outline">Recargar catálogo y usuarios</button>
+            <p class="panel-help">Vuelve a leer el Excel del catálogo (productos.csv) y la lista de usuarios. Los productos agregados aquí en la app se conservan; si el Excel ya trae el mismo producto, queda el del Excel.</p>
           </div>
         </section>
       </section>
@@ -347,6 +437,20 @@
       <button id="exportButton" type="button" class="btn-outline">Descargar Excel</button>
     </dialog>
 
+    <!-- v3: nuevo proveedor (Administración) -->
+    <dialog id="proveedorDialog" class="app-dialog export-dialog" aria-labelledby="proveedorDialogTitle">
+      <button id="proveedorCerrar" type="button" class="dialog-close" aria-label="Cerrar" title="Cerrar">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+      </button>
+      <p id="proveedorDialogTitle" class="dialog-title">Nuevo proveedor</p>
+      <label for="proveedorNombre">Nombre del proveedor *</label>
+      <input id="proveedorNombre" type="text" autocomplete="off" autocapitalize="characters" maxlength="200" placeholder="Como aparece en la factura" />
+      <p class="field-help">Solo el nombre. Si ya hay uno parecido, la app lo avisa para no duplicarlo.</p>
+      <div id="proveedorAviso" class="proveedor-aviso hidden" role="alert"></div>
+      <button id="proveedorGuardar" type="button" class="btn-primary">Guardar proveedor</button>
+      <button id="proveedorCancelar" type="button" class="btn-outline">Cancelar</button>
+    </dialog>
+
     <!-- Diálogo propio (reemplaza las ventanas del navegador donde se va necesitando). -->
     <dialog id="appDialog" class="app-dialog" aria-labelledby="appDialogTitle">
       <p id="appDialogTitle" class="dialog-title"></p>
@@ -355,6 +459,7 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261202-v3m"></script>
+    <script src="/app.js?v=20261202-v3n"></script>
+    <script src="/admin.js?v=20261202-v3n"></script>
   </body>
 </html>

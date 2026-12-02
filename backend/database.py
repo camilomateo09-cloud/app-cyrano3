@@ -153,6 +153,7 @@ def init_db() -> dict[str, Any]:
     ensure_claves_seguras(cursor)
     sincronizar_usuarios(cursor)
     ensure_catalogo(cursor)
+    ensure_agregados_app(cursor)
     resultado_catalogo = sincronizar_catalogo(cursor)
     if cursor.execute("SELECT COUNT(*) FROM proveedores").fetchone()[0] == 0:
         load_proveedores(cursor)
@@ -487,6 +488,35 @@ def ensure_catalogo(cursor: sqlite3.Cursor) -> None:
     """)
 
 
+# ---------- v3 · Productos y proveedores agregados desde Administración ----------
+# Se marcan con origen = 'app'. Al recargar el Excel NO se borran (el Excel solo maneja los suyos),
+# salvo que el Excel ya traiga ese mismo producto y presentación: ahí queda la fila del Excel.
+# Sus id empiezan en 1.000.000 para no chocar nunca con los id del Excel.
+ID_INICIAL_APP = 1_000_000
+
+
+def ensure_agregados_app(cursor: sqlite3.Cursor) -> None:
+    for tabla, columnas in (
+        ("productos", {"origen": "TEXT NOT NULL DEFAULT 'excel'", "agregado_por": "TEXT", "agregado_at": "TEXT", "modificado_at": "TEXT"}),
+        ("proveedores", {"origen": "TEXT NOT NULL DEFAULT 'excel'", "agregado_por": "TEXT", "agregado_at": "TEXT"}),
+    ):
+        existentes = {row[1] for row in cursor.execute(f"PRAGMA table_info({tabla})").fetchall()}
+        for nombre, definicion in columnas.items():
+            if nombre not in existentes:
+                cursor.execute(f"ALTER TABLE {tabla} ADD COLUMN {nombre} {definicion}")
+
+
+def huella_equipo(conn: sqlite3.Connection) -> str:
+    """Huella del catálogo que se guarda en el EDA52: la del Excel más los cambios hechos en la app,
+    para que los equipos bajen también los productos agregados en Administración."""
+    fila = conn.execute("SELECT huella FROM catalogo_version WHERE id = 1").fetchone()
+    app = conn.execute(
+        "SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(MAX(modificado_at), '') FROM productos WHERE origen = 'app'"
+    ).fetchone()
+    base = fila[0] if fila else ""
+    return base if not app[0] else f"{base}|app:{app[0]}:{app[1]}:{app[2]}"
+
+
 def ruta_productos() -> Path:
     # Las pruebas pueden usar otro CSV (variable CYRANO_PRODUCTOS_CSV).
     return Path(os.getenv("CYRANO_PRODUCTOS_CSV") or INSUMOS_DIR / "productos.csv")
@@ -561,8 +591,24 @@ def sincronizar_catalogo(cursor: sqlite3.Cursor) -> dict[str, Any]:
     cargar_producto_proveedor(cursor, archivo_pp)
     marcas = ", ".join("?" for _ in ids) or "NULL"
     cursor.execute(
-        f"DELETE FROM productos WHERE id NOT IN ({marcas}) AND id NOT IN (SELECT producto_id FROM ingresos WHERE producto_id IS NOT NULL)",
+        f"DELETE FROM productos WHERE id NOT IN ({marcas}) AND origen != 'app'"
+        " AND id NOT IN (SELECT producto_id FROM ingresos WHERE producto_id IS NOT NULL)",
         tuple(ids),
+    )
+    # v3: si el Excel ya trae un producto que se había agregado en la app (mismo código y presentación),
+    # queda el del Excel; el de la app se quita si no tiene ingresos.
+    cursor.execute(
+        """
+        DELETE FROM productos WHERE origen = 'app'
+          AND id NOT IN (SELECT producto_id FROM ingresos WHERE producto_id IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM productos x WHERE x.origen != 'app' AND x.codigo_cyrano = productos.codigo_cyrano
+                      AND x.unidad_llega = productos.unidad_llega AND x.cantidad_por_caja = productos.cantidad_por_caja)
+        """
+    )
+    # Los agregados en la app conservan su proveedor en la relación producto–proveedor.
+    cursor.execute(
+        "INSERT OR IGNORE INTO producto_proveedor (codigo, proveedor, entradas, ultima_entrada) "
+        "SELECT DISTINCT codigo_cyrano, proveedor, 0, NULL FROM productos WHERE origen = 'app'"
     )
     resultado = "parcial" if errores else "aplicado"
     mensaje = (f"Versión {numero} cargada: {len(validas)} productos."

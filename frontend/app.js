@@ -32,17 +32,11 @@ const elements = {
   saveScannerButton: document.getElementById("saveScannerButton"),
   autocompleteDropdown: document.getElementById("autocompleteDropdown"),
   labelsList: document.getElementById("labelsList"),
-  printTestMode: document.getElementById("printTestMode"),
-  printerConfig: document.getElementById("printerConfig"),
   zplPreview: document.getElementById("zplPreview"),
   bulkButton: document.getElementById("bulkButton"),
   pendingEntries: document.getElementById("pendingEntries"),
   entriesTableBody: document.getElementById("entriesTableBody"),
   adminTab: document.getElementById("adminTab"),
-  adminIntro: document.getElementById("adminIntro"),
-  adminSummary: document.getElementById("adminSummary"),
-  refreshAdminButton: document.getElementById("refreshAdminButton"),
-  adminUserFilter: document.getElementById("adminUserFilter"),
   statusBar: document.getElementById("statusBar"),
   statusIcon: document.getElementById("statusIcon"),
   statusText: document.getElementById("statusText"),
@@ -276,6 +270,7 @@ function showTab(target) {
     panel.classList.toggle("active", panel.id === target);
   });
   if (target === "scannerPanel") { refreshLlegada(); focusScanner(); }
+  if (target === "adminPanel" && window.Admin) window.Admin.abrir(); // v3: se actualiza al entrar
   updateActionBar();
 }
 
@@ -784,6 +779,10 @@ function onBackButton() {
   if (!state.user) return;
   if (elements.appDialog.open) {
     elements.appDialog.close("cancel");
+  } else if (elements.exportDialog.open) {
+    closeExportDialog();
+  } else if (document.getElementById("adminPanel").classList.contains("active") && window.Admin && window.Admin.atras()) {
+    // v3: dentro de Administración, «atrás» sube un nivel (p. ej. de un producto a la lista)
   } else if (!document.getElementById("scannerPanel").classList.contains("active")) {
     showTab("scannerPanel");
   } else {
@@ -1321,15 +1320,11 @@ async function enterApp({ restored = false } = {}) {
   const data = state.user;
   try {
     state.isAdmin = Boolean(data.is_admin);
-    elements.adminUserFilter.innerHTML = '<option value="">Todos</option>';
     elements.userName.textContent = data.nombre;
     elements.todayDate.textContent = data.fecha;
     elements.userBadge.classList.remove("hidden");
     elements.adminTab.classList.toggle("hidden", !state.isAdmin);
     elements.adminTab.parentElement.classList.toggle("tabs-4", state.isAdmin); // v3: 4 ítems en la barra de abajo
-    elements.adminIntro.textContent = state.isAdmin
-      ? "Aquí se revisa lo registrado, el catálogo, los lotes en cuarentena y la impresora."
-      : "Esta parte es solo para el administrador.";
     elements.loginSection.classList.add("hidden");
     elements.mainSection.classList.remove("hidden");
     document.body.classList.add("logged-in"); // v3: deja lugar a la barra de navegación de abajo
@@ -1360,12 +1355,9 @@ async function enterApp({ restored = false } = {}) {
     await loadReception();
     await loadProviderList();
     await loadEntries();
-    await loadPrinterConfig().catch(() => {});
     loadLabelFormat(); // v3: tamaño de la etiqueta de la Zebra para la vista previa
     loadControles(); // v3: controles de calidad por familia de producto
-    if (state.isAdmin && connection.online) {
-      await loadAdminSummary().catch(() => {});
-    }
+    if (window.Admin) window.Admin.alEntrar(); // v3: Administración (admin.js) empieza en su inicio
     refreshDeviceCatalog(); // P15: catálogo al día en el equipo (sin esperar)
     if (state.cola.length && connection.online) syncQueue();
     renderOfflineStatus();
@@ -2318,163 +2310,6 @@ async function bulkSave() {
   }
 }
 
-async function loadAdminSummary() {
-  const userFilter = elements.adminUserFilter.value;
-  const query = userFilter ? `?usuario=${encodeURIComponent(userFilter)}` : "";
-  let summary;
-  try {
-    const response = await apiFetch(`/api/admin/summary${query}`);
-    summary = await response.json();
-    if (!response.ok) throw new Error(summary.detail || "No se pudo cargar el resumen");
-  } catch (error) {
-    notify(error.message, "error");
-    return;
-  }
-  const entries = summary.ultimos_ingresos || [];
-  const users = summary.usuarios || [];
-  const e = escapeHtml;
-  elements.adminUserFilter.innerHTML = '<option value="">Todos los usuarios</option>' + users.map((user) => `<option value="${e(user)}" ${userFilter === user ? "selected" : ""}>${e(user)}</option>`).join("");
-  elements.adminSummary.innerHTML = `
-    <p><strong>Usuarios:</strong> ${e(summary.totales.usuarios)}</p>
-    <p><strong>Productos:</strong> ${e(summary.totales.productos)}</p>
-    <p><strong>Ingresos:</strong> ${e(summary.totales.ingresos)}</p>
-    <p><strong>Filtro:</strong> ${e(summary.filtro_actual || "todos")}</p>
-    ${summary.datos_guardados === false
-      ? '<p class="catalog-reject">Los datos de este servidor son temporales: se borran cuando se reinicia. En Railway hay que conectar un disco (volumen) al servicio.</p>'
-      : '<p class="panel-help">Los datos quedan guardados aunque el servidor se reinicie.</p>'}
-    <h3>Catálogo</h3>
-    <div id="catalogInfo" class="catalog-info">Cargando…</div>
-    <h3>Auditoría (últimos 30 eventos)</h3>
-    <ul class="audit-list" id="auditList"><li>Cargando…</li></ul>
-    <h3>Últimos ingresos</h3>
-    <ul>
-      ${entries.map((entry) => `<li>${entry.estado_registro === "anulado" ? '<span class="qc-badge qc-anulado">Anulado</span>' : qcBadge(entry.estado_qc)} ${e(formatProducto(entry.codigo_cyrano, entry.nombre_producto))} · ${e(fmtNum(entry.cantidad_ingresada))} ${e(entry.unidad_llega)} · lote ${e(entry.lote || "—")} · ${e(entry.created_at)} · usuario: ${e(entry.usuario_resuelto || entry.usuario || entry.usuario_nombre || "desconocido")}</li>`).join("")}
-    </ul>
-  `;
-  loadAuditList();
-  loadCatalogInfo();
-  loadQuarantine();
-}
-
-// P16: lotes en cuarentena; el administrador los libera (pasan a inventario) o los rechaza.
-async function loadQuarantine() {
-  const list = document.getElementById("quarantineList");
-  if (!list) return;
-  try {
-    const response = await apiFetch("/api/admin/cuarentena");
-    const items = await response.json();
-    if (!response.ok) throw new Error(items.detail || "No se pudo leer la cuarentena");
-    list.innerHTML = items.length ? items.map((x) => `
-      <li class="label-item">
-        <div class="label-info">
-          <strong>${escapeHtml(formatProducto(x.codigo_cyrano, x.nombre_producto))}</strong>
-          <span>Lote ${escapeHtml(x.lote)} · ${escapeHtml(fmtNum(x.cantidad_ingresada))} ${escapeHtml(pluralUnit(x.unidad_llega, x.cantidad_ingresada))} · ${escapeHtml(x.proveedor || "")}</span>
-          <span>Motivo: ${escapeHtml(x.motivo_qc || "—")} · ${escapeHtml(x.usuario_nombre || "")}, ${escapeHtml((x.created_at || "").slice(0, 16).replace("T", " "))}</span>
-        </div>
-        <div class="quarantine-actions">
-          <button type="button" class="btn-outline" data-resolver="aprobado" data-id="${escapeHtml(x.id)}">Liberar</button>
-          <button type="button" class="void-button" data-resolver="rechazado" data-id="${escapeHtml(x.id)}">Rechazar</button>
-        </div>
-      </li>`).join("") : '<li class="labels-empty">No hay lotes en cuarentena.</li>';
-    list.querySelectorAll("[data-resolver]").forEach((b) => b.addEventListener("click", () => resolveQuarantine(Number(b.dataset.id), b.dataset.resolver)));
-  } catch (error) {
-    list.innerHTML = `<li class="labels-empty">${escapeHtml(error.message)}</li>`;
-  }
-}
-
-async function resolveQuarantine(entryId, estado) {
-  const liberar = estado === "aprobado";
-  const result = await askDialog({
-    title: liberar ? "Liberar el lote" : "Rechazar el lote",
-    text: liberar ? "El lote pasa a inventario (queda como aprobado)." : "El lote no entra al inventario (queda como rechazado).",
-    input: { label: liberar ? "¿Por qué se libera? *" : "¿Por qué se rechaza? *", placeholder: liberar ? "Ej.: análisis de laboratorio conforme" : "Ej.: humedad confirmada en el análisis", minLength: 3, minLengthMessage: "Escribe el motivo." },
-    actions: [
-      { label: liberar ? "Liberar" : "Rechazar", value: "ok", requiresInput: true },
-      { label: "Cancelar", value: "cancel", variant: "link" },
-    ],
-  });
-  if (result.value !== "ok") return;
-  try {
-    const response = await apiFetch(`/api/admin/ingresos/${entryId}/calidad`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ estado, motivo: result.text }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "No se pudo guardar la decisión");
-    notify(data.message, "ok");
-    await loadAdminSummary();
-    await loadEntries();
-  } catch (error) {
-    notify(error.message, "error");
-  }
-}
-
-// P25: versión del catálogo, avisos de calidad y últimas cargas (solo administrador).
-const CATALOG_ESTADOS = { aplicado: ["ok", "Aplicado"], parcial: ["warn", "Cargado en parte"], rechazado: ["error", "Rechazado"] };
-async function loadCatalogInfo() {
-  const box = document.getElementById("catalogInfo");
-  if (!box) return;
-  try {
-    const response = await apiFetch("/api/admin/catalogo");
-    const c = await response.json();
-    if (!response.ok) throw new Error(c.detail || "No se pudo leer el catálogo");
-    const e = escapeHtml;
-    const av = c.avisos || {};
-    const [tono, texto] = CATALOG_ESTADOS[c.estado] || ["info", c.estado || "—"];
-    const lista = (items, fmt) => items && items.length ? `<ul>${items.map((x) => `<li>${fmt(x)}</li>`).join("")}</ul>` : "";
-    const aviso = (titulo, items, fmt, ayuda) => items && items.length
-      ? `<details class="catalog-warning"><summary>${e(titulo)}: <strong>${items.length}</strong></summary><p class="panel-help">${e(ayuda)}</p>${lista(items, fmt)}</details>` : "";
-    const rechazo = c.ultimo_rechazo || "";
-    box.innerHTML = `
-      <p><strong>Versión ${e(c.version || "—")}</strong> · ${e(fmtNum(c.filas || 0))} productos · <span class="catalog-state catalog-${e(tono)}">${e(texto)}</span></p>
-      <p class="panel-help">Cargada el ${e((c.cargado_at || "").replace("T", " ").slice(0, 16))}${c.fuente ? ` · fuente: ${e(c.fuente)}` : ""}</p>
-      ${rechazo ? `<p class="catalog-reject">${e(rechazo)}</p>` : ""}
-      ${aviso("Código de barras con dígito inválido", av.digito_invalido, (x) => `${e(x.codigo)} ${e(x.nombre)} · ${e(x.codigo_barra)} (el último dígito debería ser ${e(x.digito_esperado)})`, "Al escanear la etiqueta real no se van a encontrar. Hay que corregir el código en el Libro11 con Cyrano.")}
-      ${aviso("Código de barras en productos distintos", av.barras_repetidas, (x) => `${e(x.codigo_barra)}: ${e(x.productos.join(" | "))}`, "Al escanearlo, la app pide elegir el producto. Hay que confirmar con Cyrano cuál es el correcto.")}
-      ${aviso("Código con dos nombres", av.codigos_con_dos_nombres, (x) => `${e(x.codigo)}: ${e(x.nombres.join(" | "))}`, "El mismo código SAP aparece con nombres distintos en el Libro11.")}
-      ${c.codigos_total ? `<p class="panel-help">Con proveedor (de las compras en SAP): ${e(fmtNum(c.codigos_con_proveedor))} de ${e(fmtNum(c.codigos_total))} códigos. Los demás dicen «Sin proveedor registrado».</p>` : ""}
-      ${av.nombres_limpiados ? `<p class="panel-help">Se limpiaron espacios sobrantes en ${e(av.nombres_limpiados)} nombre(s).</p>` : ""}
-    `;
-  } catch (error) {
-    box.textContent = error.message;
-  }
-}
-
-// P22: eventos de la auditoría para el administrador.
-const AUDIT_ACCIONES = { alta: "registró", anulacion: "anuló", apertura: "abrió la recepción", inicio_descarga: "marcó el inicio de descarga", cierre: "cerró la recepción", liberacion: "liberó de cuarentena", rechazo_cuarentena: "rechazó tras cuarentena" };
-async function loadAuditList() {
-  const list = document.getElementById("auditList");
-  if (!list) return;
-  try {
-    const response = await apiFetch("/api/admin/auditoria?limite=30");
-    const events = await response.json();
-    if (!response.ok) throw new Error(events.detail || "No se pudo cargar la auditoría");
-    list.innerHTML = events.length ? events.map((ev) => {
-      const d = ev.detalle || {};
-      const extra = [d.producto, d.lote ? `lote ${d.lote}` : "", d.proveedor, d.documento, d.motivo ? `motivo: ${d.motivo}` : ""].filter(Boolean).join(" · ");
-      return `<li><strong>${escapeHtml(hhmm(ev.fecha))}</strong> ${escapeHtml(ev.usuario)} ${escapeHtml(AUDIT_ACCIONES[ev.accion] || ev.accion)} (${escapeHtml(ev.entidad)} ${escapeHtml(ev.entidad_id ?? "")})${extra ? ` — ${escapeHtml(extra)}` : ""}</li>`;
-    }).join("") : "<li>Sin eventos todavía.</li>";
-  } catch (error) {
-    list.innerHTML = `<li>${escapeHtml(error.message)}</li>`;
-  }
-}
-
-async function refreshAdminData() {
-  try {
-    // P25 / T22: la recarga dice si aplicó el catálogo nuevo o por qué no.
-    const response = await withBusy(elements.refreshAdminButton, "Recargando…", () => apiFetch("/api/admin/reload", { method: "POST" }));
-    const data = await response.json();
-    const tono = !response.ok || data.resultado === "rechazado" ? "error" : data.resultado === "parcial" ? "warn" : data.resultado === "sin cambios" ? "info" : "ok";
-    notify(data.message || data.detail, tono, { persist: tono === "error" || tono === "warn" });
-  } catch (error) {
-    notify(error.message, "error");
-    return;
-  }
-  await loadAdminSummary();
-}
-
-
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (ch) => (
     { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
@@ -2482,19 +2317,6 @@ function escapeHtml(text) {
 }
 
 // ---------- Impresión ZPL en la Zebra ZD230 ----------
-
-// P13: la IP de la impresora solo la ve el administrador (en «Administración»).
-async function loadPrinterConfig() {
-  if (!state.isAdmin) return;
-  try {
-    const response = await apiFetch("/api/print/config");
-    if (!response.ok) return;
-    const cfg = await response.json();
-    elements.printerConfig.textContent = `IP ${cfg.ip}, puerto ${cfg.port}. Se cambia con las variables ZEBRA_IP y ZEBRA_PORT del servidor.`;
-  } catch (error) {
-    /* silencioso: la config es informativa */
-  }
-}
 
 // P13: ingresos que se pueden etiquetar = confirmados y vigentes de la sesión.
 function labelableEntries() {
@@ -2707,25 +2529,6 @@ function resetToLogin() {
   document.body.classList.remove("has-action-bar");
   elements.entriesTableBody.innerHTML = '<tr><td colspan="7">No hay ingresos</td></tr>';
   elements.pendingEntries.textContent = "Sin ingresos pendientes para etiquetar";
-  elements.adminSummary.innerHTML = "";
-}
-
-async function loadAdminUsers() {
-  const response = await apiFetch("/api/admin/summary");
-  const summary = await response.json();
-  const entries = summary.ingresos_filtrados || [];
-  const users = [...new Set(entries.map((entry) => entry.usuario_nombre).filter(Boolean))];
-  const currentValue = elements.adminUserFilter.value;
-  elements.adminUserFilter.innerHTML = '<option value="">Todos</option>';
-  users.forEach((user) => {
-    const option = document.createElement("option");
-    option.value = user;
-    option.textContent = user;
-    if (currentValue === user) {
-      option.selected = true;
-    }
-    elements.adminUserFilter.appendChild(option);
-  });
 }
 
 function attachEvents() {
@@ -2831,9 +2634,7 @@ function attachEvents() {
     if (limpio !== elements.recDocNumero.value) elements.recDocNumero.value = limpio;
   });
   elements.bulkButton.addEventListener("click", bulkSave);
-  elements.adminUserFilter.addEventListener("change", loadAdminSummary);
   setupFieldHelp(); // P12
-  elements.refreshAdminButton.addEventListener("click", refreshAdminData);
   // P16: los atajos de motivo llenan el campo (se puede seguir escribiendo).
   document.querySelectorAll("#scannerMotivoChips .chip").forEach((chip) => {
     chip.addEventListener("click", () => {

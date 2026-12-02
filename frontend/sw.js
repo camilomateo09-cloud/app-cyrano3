@@ -3,7 +3,7 @@
  * se guarda una copia; sin red se usa la copia. Las llamadas a /api nunca se guardan
  * (lo hecho sin conexión lo maneja app.js con su cola).
  */
-const CACHE = "cyrano-app-v3c"; // v3c: hora de recepción viva, búsqueda al escanear y botón para borrar
+const CACHE = "cyrano-app-v3d"; // v3d: Administración nueva (admin.js)
 
 // Guarda la página y todo lo que ella carga (app.js, offline.js, styles.css, JsBarcode…),
 // con su versión (?v=…), leyendo la página misma: así no hay que tocar este archivo en cada cambio.
