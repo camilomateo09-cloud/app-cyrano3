@@ -885,7 +885,7 @@ def recepcion_abierta(session_id: str | None = Query(default=None)) -> dict[str,
 
 @app.post("/api/recepciones")
 def abrir_recepcion(payload: RecepcionPayload) -> dict[str, Any]:
-    proveedor = " ".join((payload.proveedor or "").split())
+    proveedor = " ".join((payload.proveedor or "").split()).upper()  # v3: proveedores en mayúsculas, como la lista
     documento_tipo = (payload.documento_tipo or "").strip().lower()
     documento_numero = (payload.documento_numero or "").strip()
     if not proveedor:

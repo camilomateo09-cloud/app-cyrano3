@@ -1096,7 +1096,7 @@ async function loadProviderList() {
 }
 
 async function openReception() {
-  const proveedor = elements.recProveedor.value.trim().replace(/\s+/g, " ");
+  const proveedor = elements.recProveedor.value.trim().replace(/\s+/g, " ").toUpperCase();
   const numero = elements.recDocNumero.value.trim();
   const llegada = elements.recLlegada.value;
   if (!proveedor) { markInvalid(elements.recProveedor, "Falta el proveedor."); return; }
@@ -1603,6 +1603,19 @@ function addClearButton(input, alBorrar) {
     input.focus();
   });
   envoltura.appendChild(boton);
+}
+
+// v3: campos que van en mayúsculas, como el catálogo y la lista de proveedores: se cambian al escribir.
+function forzarMayusculas(input) {
+  input.classList.add("mayusculas");
+  input.setAttribute("autocapitalize", "characters");
+  input.addEventListener("input", () => {
+    const mayus = input.value.toUpperCase();
+    if (mayus === input.value) return;
+    const pos = input.selectionStart;
+    input.value = mayus;
+    try { input.setSelectionRange(pos, pos); } catch (error) { /* algunos teclados no lo permiten */ }
+  });
 }
 
 function looksLikeName(term) {
@@ -2612,6 +2625,7 @@ function attachEvents() {
   elements.searchBarcodeButton.addEventListener("click", () => window.clearTimeout(autoScan.timer));
   addClearButton(elements.barcodeInput, () => { window.clearTimeout(autoScan.timer); autoScan.tiempos = []; hideAutocomplete(); });
   addClearButton(elements.recProveedor);
+  forzarMayusculas(elements.recProveedor);
   ["input", "change"].forEach((tipo) => elements.recLlegada.addEventListener(tipo, () => { llegadaManual = Boolean(elements.recLlegada.value); }));
   window.setInterval(refreshLlegada, 15000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshLlegada(); });

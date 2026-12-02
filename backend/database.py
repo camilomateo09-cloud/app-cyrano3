@@ -504,6 +504,11 @@ def ensure_agregados_app(cursor: sqlite3.Cursor) -> None:
         for nombre, definicion in columnas.items():
             if nombre not in existentes:
                 cursor.execute(f"ALTER TABLE {tabla} ADD COLUMN {nombre} {definicion}")
+    # Los nombres de los productos agregados en la app van en mayúsculas, como el resto del catálogo
+    # (se hace en Python porque UPPER de SQLite no cambia tildes ni la ñ).
+    for pid, nombre in cursor.execute("SELECT id, nombre_producto FROM productos WHERE origen = 'app'").fetchall():
+        if nombre != nombre.upper():
+            cursor.execute("UPDATE productos SET nombre_producto = ? WHERE id = ?", (nombre.upper(), pid))
 
 
 def huella_equipo(conn: sqlite3.Connection) -> str:

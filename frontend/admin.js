@@ -24,9 +24,21 @@
     return `${cap(nombreUnidad(unidad))} de ${fmtNum(n)} unidades`;
   }
 
+  // Cómo se lleva en la planta, en palabras: «1 unidad = 0,25 kg» o «se cuenta por unidades».
+  const PLANTA = {
+    kg: { boton: "Por peso", corto: "kg" },
+    l: { boton: "Por litros", corto: "l" },
+    unid: { boton: "Por unidades", corto: "unid" },
+  };
+  function textoConversion(planta, factor) {
+    if (planta === "kg" || planta === "l") return `1 unidad = ${fmtNum(factor)} ${planta === "kg" ? "kg" : "l"}`;
+    const nombres = { unid: "unidades", paquete: "paquetes", caja: "cajas", rollo: "rollos" };
+    return `se cuenta por ${nombres[planta] || planta}${Number(factor) !== 1 ? ` (1 unidad = ${fmtNum(factor)})` : ""}`;
+  }
+
   function resumenProducto(p) {
     const pres = (p.presentaciones || []).map((x) => (x.cantidad_por_caja > 1 ? `${nombreUnidad(x.unidad_llega)} de ${fmtNum(x.cantidad_por_caja)}` : nombreUnidad(x.unidad_llega))).join(" / ");
-    return `${pres} · 1 u = ${fmtNum(p.factor_conversion)} ${p.unidad_planta === "unid" ? "unid" : p.unidad_planta} · ${p.proveedor || "sin proveedor"}`;
+    return `Llega: ${pres} · ${textoConversion(p.unidad_planta, p.factor_conversion)} · ${p.proveedor || "sin proveedor"}`;
   }
 
   function errorDe(data, porDefecto) {
@@ -221,7 +233,7 @@
         <dl>
           <dt>Proveedor</dt><dd>${e(p.proveedor || "—")}</dd>
           <dt>Código de barras</dt><dd>${e(p.codigos_barra.join(", ") || "Sin código de barras")}</dd>
-          <dt>Conversión</dt><dd>1 unidad = ${e(fmtNum(p.factor_conversion))} ${e(nombreUnidad(p.unidad_planta))}</dd>
+          <dt>En el inventario de la planta</dt><dd>${e(cap(textoConversion(p.unidad_planta, p.factor_conversion)))}</dd>
           <dt>Cómo llega a bodega</dt><dd>${p.presentaciones.map((x) => e(textoPresentacion(x.unidad_llega, x.cantidad_por_caja))).join("<br>")}</dd>
           <dt>Ingresos registrados</dt><dd>${e(fmtNum(p.ingresos))}</dd>
         </dl>
@@ -242,23 +254,14 @@
         <label for="apCodigo">Código Cyrano *</label>
         <input id="apCodigo" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="Ej. LAC065" value="${e(p?.codigo_cyrano || "")}" ${nuevo ? "" : "readonly"} />
         <label for="apNombre">Nombre del producto *</label>
-        <input id="apNombre" type="text" autocomplete="off" maxlength="200" placeholder="Como aparece en la factura" value="${e(p?.nombre_producto || "")}" />
+        <input id="apNombre" type="text" class="mayusculas" autocomplete="off" autocapitalize="characters" maxlength="200" placeholder="COMO APARECE EN LA FACTURA" value="${e(p?.nombre_producto || "")}" />
         <label for="apProveedor">Proveedor *</label>
-        <input id="apProveedor" type="text" list="recProveedores" autocomplete="off" placeholder="Escribe para buscar el proveedor" value="${e(p?.proveedor || "")}" />
+        <input id="apProveedor" type="text" list="recProveedores" autocomplete="off" placeholder="ESCRIBE PARA BUSCAR EL PROVEEDOR" value="${e(p?.proveedor || "")}" />
         <label for="apBarra">Código de barras</label>
         <input id="apBarra" type="text" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Escanéalo o escríbelo (opcional)" value="${e(p?.codigo_barra || "")}" />
-        <div class="admin-conversion">
-          <div>
-            <label for="apPlanta">En planta *</label>
-            <select id="apPlanta">${opciones(u.planta, p?.unidad_planta || "", "Elige")}</select>
-          </div>
-          <div>
-            <label for="apFactor">1 unidad equivale a *</label>
-            <input id="apFactor" type="number" inputmode="decimal" step="any" min="0" placeholder="Ej. 0,1" value="${p ? e(p.factor_conversion) : ""}" />
-          </div>
-        </div>
         <div class="presentaciones" id="apPres">
-          <p class="field-label">Cómo llega a bodega *</p>
+          <p class="field-label">1. ¿Cómo llega a bodega? *</p>
+          <p class="pres-ayuda">Una línea por cada forma en que lo trae el proveedor. Una <b>unidad</b> es una pieza suelta: un frasco, una funda, un balde.</p>
           <ul id="apPresLista" class="pres-lista"></ul>
           <div id="apPresNueva" class="pres-nueva hidden">
             <div>
@@ -266,12 +269,33 @@
               <select id="apPresUnidad">${opciones(u.llegada, "caja")}</select>
             </div>
             <div>
-              <label for="apPresCantidad">Unidades que trae</label>
+              <label for="apPresCantidad">¿Cuántas unidades trae adentro?</label>
               <input id="apPresCantidad" type="number" inputmode="numeric" min="1" step="1" value="12" />
             </div>
             <button id="apPresAgregar" type="button" class="btn-outline">Agregar</button>
           </div>
-          <button id="apPresMostrar" type="button" class="btn-outline">+ Agregar presentación</button>
+          <button id="apPresMostrar" type="button" class="btn-outline">+ Agregar otra forma</button>
+        </div>
+        <div class="planta-box">
+          <p class="field-label" id="apPlantaTitulo">2. ¿Cómo se lleva en el inventario de la planta? *</p>
+          <div class="planta-seg" role="radiogroup" aria-labelledby="apPlantaTitulo">
+            ${Object.entries(PLANTA).map(([k, v]) => `<button type="button" role="radio" aria-checked="false" data-planta="${k}">${v.boton}<small>${v.corto}</small></button>`).join("")}
+            <button type="button" role="radio" aria-checked="false" data-planta="otra">Otra<small>paquete, caja…</small></button>
+          </div>
+          <div id="apPlantaOtraBox" class="hidden">
+            <label for="apPlantaOtra">Se cuenta por</label>
+            <select id="apPlantaOtra">${opciones(u.planta.filter((x) => !["kg", "l", "unid"].includes(x)), "paquete")}</select>
+          </div>
+          <div id="apFactorBox" class="hidden">
+            <label for="apFactor" id="apFactorLabel">3. ¿Cuánto pesa 1 unidad? *</label>
+            <div class="qty-row">
+              <input id="apFactor" type="number" inputmode="decimal" step="any" min="0" placeholder="Ej. 0,25" value="${p && ["kg", "l"].includes(p.unidad_planta) ? e(p.factor_conversion) : ""}" />
+              <span id="apFactorUnidad" class="qty-unit">kg</span>
+            </div>
+            <p id="apFactorAyuda" class="pres-ayuda"></p>
+          </div>
+          <p id="apAvisoViejo" class="proveedor-aviso hidden"></p>
+          <p id="apEjemplo" class="ejemplo-conversion hidden" aria-live="polite"></p>
         </div>
         <p id="apFamilia" class="field-help ayuda-familia" hidden></p>
         <button id="apGuardar" type="submit" class="btn-primary">${nuevo ? "Guardar producto" : "Guardar cambios"}</button>
@@ -285,6 +309,7 @@
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
           </button></li>`).join("") : '<li class="pres-vacia">Agrega al menos una (ej. unidad suelta o caja de 24).</li>';
       $("apPresLista").querySelectorAll("[data-quitar-pres]").forEach((b) => b.addEventListener("click", () => { pres.splice(Number(b.dataset.quitarPres), 1); pintarPres(); }));
+      if (typeof ejemplo === "function") ejemplo();
     };
     const familia = () => {
       const caja = $("apFamilia");
@@ -296,8 +321,58 @@
       caja.textContent = `Familia ${c.familia}${c.grupo ? ` (${c.grupo.toLowerCase()})` : ""}: al recibirlo se marcará ${lista || "solo el estado de calidad"}${c.puntos.includes("temperatura") ? ", y se anotará la temperatura (°C)" : ""}.`;
       caja.hidden = false;
     };
+    let planta = p ? p.unidad_planta : "";
+    const ejemplo = () => {
+      const caja = $("apEjemplo");
+      if (!planta || !pres.length) { caja.classList.add("hidden"); return; }
+      const factor = planta === "kg" || planta === "l" ? Number(String($("apFactor").value).replace(",", ".")) : 1;
+      if (!(factor > 0)) { caja.classList.add("hidden"); return; }
+      const grande = pres.reduce((a, b) => (Number(b.cantidad_por_caja) > Number(a.cantidad_por_caja) ? b : a));
+      const n = Number(grande.cantidad_por_caja) || 1;
+      const llegan = `2 ${pluralUnit(nombreUnidad(grande.unidad_llega), 2)}${n > 1 ? ` de ${fmtNum(n)}` : ""}`;
+      const unidades = 2 * n;
+      const total = unidades * factor;
+      const unidadPlanta = planta === "kg" ? "kg" : planta === "l" ? "litros" : ({ unid: "unidades", paquete: "paquetes", caja: "cajas", rollo: "rollos" }[planta] || planta);
+      const paso = n > 1 ? ` → ${e(fmtNum(unidades))} unidades` : "";
+      caja.innerHTML = `<b>Así queda:</b> si llegan ${e(llegan)}${paso} → en el inventario se suman <b>${e(fmtNum(total))} ${e(unidadPlanta)}</b>.`;
+      caja.classList.remove("hidden");
+    };
+    const elegirPlanta = (valor) => {
+      const esOtra = valor === "otra" || Boolean(valor && !PLANTA[valor]);
+      if (valor === "otra") valor = $("apPlantaOtra").value;
+      planta = valor;
+      document.querySelectorAll(".planta-seg [data-planta]").forEach((b) => {
+        const activo = esOtra ? b.dataset.planta === "otra" : b.dataset.planta === valor;
+        b.classList.toggle("activo", activo);
+        b.setAttribute("aria-checked", String(activo));
+      });
+      $("apPlantaOtraBox").classList.toggle("hidden", !esOtra);
+      if (esOtra) $("apPlantaOtra").value = valor;
+      const conFactor = valor === "kg" || valor === "l";
+      $("apFactorBox").classList.toggle("hidden", !conFactor);
+      if (conFactor) {
+        $("apFactorLabel").textContent = valor === "kg" ? "3. ¿Cuánto pesa 1 unidad? *" : "3. ¿Cuántos litros tiene 1 unidad? *";
+        $("apFactorUnidad").textContent = valor === "kg" ? "kg" : "litros";
+        $("apFactorAyuda").textContent = valor === "kg"
+          ? "En kilos. Ej.: un frasco de 250 g → 0,25 · una funda de 1 kg → 1 · un balde de 5 kg → 5."
+          : "En litros. Ej.: un envase de 950 ml → 0,95 · un galón de 3,785 l → 3,785.";
+      }
+      ejemplo();
+    };
+    document.querySelectorAll(".planta-seg [data-planta]").forEach((b) => b.addEventListener("click", () => { $("apAvisoViejo").classList.add("hidden"); elegirPlanta(b.dataset.planta); }));
+    $("apPlantaOtra").addEventListener("change", () => elegirPlanta($("apPlantaOtra").value));
+    $("apFactor").addEventListener("input", ejemplo);
+    forzarMayusculas($("apNombre"));
+    forzarMayusculas($("apProveedor"));
     pintarPres();
     familia();
+    if (planta) elegirPlanta(planta);
+    if (p && !["kg", "l"].includes(p.unidad_planta) && Number(p.factor_conversion) !== 1) {
+      $("apAvisoViejo").textContent = `Antes decía «1 unidad = ${fmtNum(p.factor_conversion)} ${nombreUnidad(p.unidad_planta)}». Si se pesa o se mide, elige «Por peso» o «Por litros»; si se cuenta, al guardar cada unidad vale 1.`;
+      $("apAvisoViejo").classList.remove("hidden");
+    }
+    vista.plantaActual = () => planta;
+
     $("apCodigo").addEventListener("input", () => { $("apCodigo").value = $("apCodigo").value.toUpperCase().replace(/\s+/g, ""); familia(); });
     $("apBarra").addEventListener("input", () => { $("apBarra").value = $("apBarra").value.replace(/\D+/g, ""); });
     $("apPresMostrar").addEventListener("click", () => { $("apPresNueva").classList.remove("hidden"); $("apPresMostrar").classList.add("hidden"); $("apPresCantidad").focus(); });
@@ -318,19 +393,26 @@
   }
 
   async function guardarProducto(p, pres) {
-    const campos = [["apCodigo", "Falta el código Cyrano."], ["apNombre", "Falta el nombre del producto."], ["apProveedor", "Falta el proveedor."],
-      ["apPlanta", "Elige la unidad en planta."], ["apFactor", "Escribe a cuánto equivale 1 unidad."]];
+    const campos = [["apCodigo", "Falta el código Cyrano."], ["apNombre", "Falta el nombre del producto."], ["apProveedor", "Falta el proveedor."]];
     for (const [id, texto] of campos) {
       if (!$(id).value.trim()) { markInvalid($(id), texto); return; }
     }
     if (!pres.length) { notify("Agrega al menos una forma en que llega a bodega.", "error"); $("apPresMostrar").focus(); return; }
+    const planta = vista.plantaActual ? vista.plantaActual() : "";
+    if (!planta) { notify("Elige cómo se lleva en el inventario de la planta (por peso, por litros, por unidades…).", "error"); document.querySelector(".planta-seg button").focus(); return; }
+    const conFactor = planta === "kg" || planta === "l";
+    if (conFactor && !(Number(String($("apFactor").value).replace(",", ".")) > 0)) {
+      markInvalid($("apFactor"), planta === "kg" ? "Escribe cuánto pesa 1 unidad, en kg (ej. 0,25)." : "Escribe cuántos litros tiene 1 unidad (ej. 0,95).");
+      return;
+    }
+
     const cuerpo = {
       codigo_cyrano: $("apCodigo").value.trim(),
-      nombre_producto: $("apNombre").value.trim(),
-      proveedor: $("apProveedor").value.trim(),
+      nombre_producto: $("apNombre").value.trim().toUpperCase(),
+      proveedor: $("apProveedor").value.trim().toUpperCase(),
       codigo_barra: $("apBarra").value.trim(),
-      unidad_planta: $("apPlanta").value,
-      factor_conversion: Number(String($("apFactor").value).replace(",", ".")),
+      unidad_planta: planta,
+      factor_conversion: conFactor ? Number(String($("apFactor").value).replace(",", ".")) : 1,
       presentaciones: pres,
     };
     try {
@@ -494,6 +576,7 @@
   $("proveedorNombre").addEventListener("input", () => { $("proveedorAviso").classList.add("hidden"); clearInvalid($("proveedorNombre")); });
   ["proveedorCancelar", "proveedorCerrar"].forEach((id) => $(id).addEventListener("click", () => $("proveedorDialog").close()));
   $("refreshAdminButton").addEventListener("click", recargarCatalogo);
+  forzarMayusculas($("proveedorNombre")); // los proveedores van en mayúsculas
   if (typeof addClearButton === "function") {
     addClearButton($("adminProdBuscar"), () => cargarProductos().catch(() => {}));
     addClearButton($("adminProvBuscar"), () => cargarProveedores().catch(() => {}));

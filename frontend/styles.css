@@ -1709,3 +1709,26 @@ body.logged-in .action-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bot
 .proveedor-aviso .btn-outline { margin-top: 0.25rem; }
 #proveedorDialog .btn-primary { margin-top: 0.75rem; width: 100%; }
 #proveedorDialog label { margin-top: 0.5rem; }
+
+/* v3: nuevo producto — conversión en preguntas sencillas */
+.mayusculas { text-transform: uppercase; }
+.pres-ayuda { margin: 0 0 0.5rem; font-size: 0.8125rem; color: #3c4a63; line-height: 1.35; }
+#apFactorBox .pres-ayuda { margin: 0.375rem 0 0; }
+.planta-box { margin-top: 1rem; padding: 0.75rem; background: #f7f9ff; border: 1px solid #dfe6f5; border-radius: 12px; }
+.planta-box .field-label { margin: 0 0 0.5rem; }
+.planta-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.planta-seg button {
+  margin: 0; min-height: 3.25rem; padding: 0.375rem 0.5rem;
+  background: #ffffff; color: #14213d; border: 1.5px solid #7d879a; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.125rem;
+  font-size: 0.9375rem; font-weight: 700; line-height: 1.15;
+}
+.planta-seg button small { font-size: 0.75rem; font-weight: 400; color: #4a5368; }
+.planta-seg button.activo { background: #1f4fcf; color: #ffffff; border-color: #1f4fcf; }
+.planta-seg button.activo small { color: #e9eefc; }
+#apPlantaOtraBox.hidden, #apFactorBox.hidden { display: none; }
+#apFactorBox label, #apPlantaOtraBox label { margin-top: 0.75rem; }
+#apFactorBox .qty-row { margin-top: 0.25rem; }
+.ejemplo-conversion { margin: 0.75rem 0 0; padding: 0.5rem 0.625rem; background: #e6f4ea; color: #14532d; border-radius: 10px; font-size: 0.875rem; line-height: 1.35; }
+.ejemplo-conversion.hidden, #apAvisoViejo.hidden { display: none; }
+#apAvisoViejo { margin: 0.75rem 0 0; }

@@ -67,7 +67,8 @@ def test_validaciones_del_producto():
         (nuevo(proveedor="PROVEEDOR QUE NO EXISTE"), "Agrégalo primero"),
         (nuevo(codigo_barra="7861234567890"), "debería ser 8"),
         (nuevo(codigo_barra="8410783306916"), "ya es de CAR017"),
-        (nuevo(factor_conversion=0), "mayor que 0"),
+        (nuevo(factor_conversion=0), "cuántos litros tiene 1 unidad"),
+        (nuevo(unidad_planta="kg", factor_conversion=None), "cuánto pesa 1 unidad en kg"),
         (nuevo(presentaciones=[]), "al menos una"),
         (nuevo(presentaciones=[{"unidad_llega": "camion", "cantidad_por_caja": 1}]), "no es una unidad"),
         (nuevo(presentaciones=[{"unidad_llega": "caja", "cantidad_por_caja": 2.5}]), "entero"),
@@ -83,7 +84,7 @@ def test_editar_y_quitar_solo_los_de_la_app():
     r = client.put("/api/admin/productos/LAC901", json=nuevo(nombre_producto="Yogur natural 1 L",
                    presentaciones=[{"unidad_llega": "caja", "cantidad_por_caja": 6}]), headers=H_ADMIN)
     assert r.status_code == 200, r.text
-    assert r.json()["producto"]["nombre_producto"] == "Yogur natural 1 L"
+    assert r.json()["producto"]["nombre_producto"] == "YOGUR NATURAL 1 L"  # siempre en mayúsculas
     assert r.json()["producto"]["presentaciones"] == [{"unidad_llega": "caja", "cantidad_por_caja": 6}]
     # Los del Excel no se editan ni se quitan desde la app.
     r = client.put("/api/admin/productos/CAR017", json=nuevo(codigo_cyrano="CAR017"), headers=H_ADMIN)
@@ -147,3 +148,21 @@ def test_ingresos_por_persona_y_detalle():
     assert d["totales"] == {"ingresos": 2, "aprobados": 1, "cuarentena": 1, "rechazados": 0, "anulados": 0}
     assert d["recepciones"][0]["proveedor"] == "HAYFI S.A" and len(d["recepciones"][0]["ingresos"]) == 2
     assert client.get("/api/admin/personas", params={"fecha": "2020-02-30"}, headers=H_ADMIN).status_code == 422
+
+
+def test_contado_por_unidades_vale_1_y_nombre_en_mayusculas():
+    r = client.post("/api/admin/productos", json=nuevo(codigo_cyrano="MA2003", nombre_producto="Manjar de Leche", unidad_planta="paquete",
+                    factor_conversion=2.5, presentaciones=[{"unidad_llega": "unidad", "cantidad_por_caja": 1}]), headers=H_ADMIN)
+    assert r.status_code == 200, r.text
+    p = r.json()["producto"]
+    assert p["nombre_producto"] == "MANJAR DE LECHE" and p["factor_conversion"] == 1.0
+
+
+def teardown_module() -> None:
+    # Las demás pruebas cuentan el catálogo del Excel: se quitan los agregados aquí.
+    conn = get_connection()
+    conn.execute("DELETE FROM productos WHERE origen = 'app'")
+    conn.execute("DELETE FROM proveedores WHERE origen = 'app'")
+    conn.execute("DELETE FROM producto_proveedor WHERE entradas = 0 AND ultima_entrada IS NULL")
+    conn.commit()
+    conn.close()

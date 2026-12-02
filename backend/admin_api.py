@@ -254,6 +254,9 @@ def ver_producto(codigo: str) -> dict[str, Any]:
     return producto
 
 
+UNIDADES_CON_FACTOR = ("kg", "l")
+
+
 def _validar_producto(conn: Any, datos: ProductoNuevo, codigo_actual: str | None = None) -> dict[str, Any]:
     codigo = "".join((datos.codigo_cyrano or "").split()).upper()
     if not codigo:
@@ -262,7 +265,7 @@ def _validar_producto(conn: Any, datos: ProductoNuevo, codigo_actual: str | None
         raise HTTPException(status_code=422, detail="El código Cyrano lleva letras y después números, sin espacios ni guiones (ej. LAC065)")
     if codigo_actual and codigo != codigo_actual:
         raise HTTPException(status_code=422, detail="El código Cyrano no se cambia; si está mal, quita el producto y agrégalo de nuevo")
-    nombre = limpiar_nombre(datos.nombre_producto)
+    nombre = limpiar_nombre(datos.nombre_producto).upper()  # como el resto del catálogo, en mayúsculas
     if len(nombre) < 3:
         raise HTTPException(status_code=422, detail="Falta el nombre del producto")
     proveedor_texto = limpiar_nombre(datos.proveedor)
@@ -289,9 +292,15 @@ def _validar_producto(conn: Any, datos: ProductoNuevo, codigo_actual: str | None
     planta = {"unidad": "unid"}.get((datos.unidad_planta or "").strip().lower(), (datos.unidad_planta or "").strip().lower())
     if planta not in UNIDADES_PLANTA:
         raise HTTPException(status_code=422, detail="Elige la unidad en planta (kg, l, unid…)")
-    factor = datos.factor_conversion
-    if factor is None or not (0 < factor <= 100000):
-        raise HTTPException(status_code=422, detail="Escribe a cuánto equivale 1 unidad (un número mayor que 0)")
+    # Como en el Excel: en kg o litros se dice cuánto pesa o mide 1 unidad; contado por unidades,
+    # paquetes, cajas o rollos, cada unidad vale 1.
+    if planta in UNIDADES_CON_FACTOR:
+        factor = datos.factor_conversion
+        if factor is None or not (0 < factor <= 100000):
+            que = "cuánto pesa 1 unidad en kg" if planta == "kg" else "cuántos litros tiene 1 unidad"
+            raise HTTPException(status_code=422, detail=f"Escribe {que} (un número mayor que 0, ej. 0,25)")
+    else:
+        factor = 1.0
 
     if not datos.presentaciones:
         raise HTTPException(status_code=422, detail="Agrega al menos una forma en que llega a bodega (ej. unidad suelta o caja de 24)")
