@@ -618,7 +618,8 @@ function showFieldHelp(input) {
     hint.id = `${input.id}Ayuda`;
     hint.className = "field-help";
     // Va debajo de la fila completa si el campo comparte fila (cantidad + unidad, tipo + número, escanear + Buscar).
-    const ancla = input.closest(".qty-row, .doc-row, .scan-row, .pin-boxes, .clearable") || input;
+    // (primero la fila completa; la «×» de borrar solo si el campo no está en una fila)
+    const ancla = input.closest(".qty-row, .doc-row, .scan-row, .pin-boxes") || input.closest(".clearable") || input;
     ancla.insertAdjacentElement("afterend", hint);
     const previo = input.getAttribute("aria-describedby");
     input.setAttribute("aria-describedby", previo ? `${previo} ${hint.id}` : hint.id);
@@ -781,6 +782,8 @@ function onBackButton() {
     elements.appDialog.close("cancel");
   } else if (elements.exportDialog.open) {
     closeExportDialog();
+  } else if (state.reception && state.paso > 1 && document.getElementById("scannerPanel").classList.contains("active")) {
+    pasoAtras(); // v3: dentro de los pasos de un producto, «atrás» vuelve al paso anterior
   } else if (document.getElementById("adminPanel").classList.contains("active") && window.Admin && window.Admin.atras()) {
     // v3: dentro de Administración, «atrás» sube un nivel (p. ej. de un producto a la lista)
   } else if (!document.getElementById("scannerPanel").classList.contains("active")) {
@@ -1048,6 +1051,12 @@ function receptionPending() {
 function renderReception() {
   const rec = state.reception;
   document.body.classList.toggle("no-reception", !rec);
+  // v3: con la recepción abierta se oculta el menú de abajo y no se cambia de pestaña hasta cerrarla.
+  const estabaAbierta = document.body.classList.contains("recepcion-abierta");
+  document.body.classList.toggle("recepcion-abierta", Boolean(rec));
+  if (rec && !document.getElementById("scannerPanel").classList.contains("active")) showTab("scannerPanel");
+  if (rec) document.getElementById("recStripText").textContent = `${rec.proveedor} · ${docLabel(rec.documento_tipo)} ${rec.documento_numero}`;
+  if (!rec || !estabaAbierta) { if (!state.selectedProduct) { state.paso = 1; document.body.dataset.paso = "1"; } }
   lockTabsWithoutReception(!rec);
   elements.receptionCard.classList.toggle("is-open", Boolean(rec));
   elements.receptionNew.classList.toggle("hidden", Boolean(rec));
@@ -1457,11 +1466,9 @@ async function searchByBarcode() {
   renderProductCard(elements.scannerResult, product, true);
   elements.scannerActions.classList.remove("hidden");
   clearStatus(); // la tarjeta resaltada es la respuesta (FH 2); el aviso sobraba y quitaba espacio
-  revealCard(elements.scannerResult);
-  if (gs1) applyGs1(gs1);
-  updateActionBar();
-  // P04: el campo cantidad queda listo para escribir (Flujo_tarea).
-  elements.scannerQty.focus({ preventScroll: true });
+  if (gs1) applyGs1(gs1); // si el código trae lote y caducidad, el paso 2 ya viene lleno
+  state.venceAceptado = null;
+  irPaso(2); // v3: escaneado el producto, pasa solo al paso 2 (datos), con la cantidad lista para escribir
 }
 
 // P09 / FH 13: con el GS1-128, lote y caducidad se llenan solos (se pueden corregir).
@@ -1531,9 +1538,8 @@ function selectProduct(product) {
   renderProductCard(elements.scannerResult, product, true);
   elements.scannerActions.classList.remove("hidden");
   clearStatus();
-  revealCard(elements.scannerResult);
-  updateActionBar();
-  elements.scannerQty.focus({ preventScroll: true });
+  state.venceAceptado = null;
+  irPaso(2); // v3: elegido el producto, pasa solo al paso 2 (datos)
 }
 
 // ---------- Autocompletado en vivo (productos + proveedores) ----------
@@ -1732,6 +1738,179 @@ function renderProductCard(container, product, isBarcode) {
   `;
 }
 
+// ---------- v3 · Recibir paso a paso (stepper) ----------
+// Con la recepción abierta, cada producto pasa por 4 pasos, uno por pantalla:
+// 1 Escanear producto → 2 Datos (cantidad, lote, caducidad) → 3 Calidad → 4 Revisar y guardar.
+// «Siguiente» revisa solo lo del paso; «Atrás» no borra nada (salvo en el paso 2, que deja el producto).
+const PASOS = { 1: "Escanear producto", 2: "Datos del producto", 3: "Calidad", 4: "Revisar y guardar" };
+state.paso = 1;
+document.body.dataset.paso = "1";
+
+function irPaso(n, { foco = true } = {}) {
+  state.paso = n;
+  document.body.dataset.paso = String(n);
+  document.getElementById("pasoTitulo").textContent = PASOS[n];
+  document.getElementById("pasoNumero").textContent = `${n}/4`;
+  document.getElementById("pasoAvance").style.width = `${n * 25}%`;
+  document.querySelector(".paso-barra")?.setAttribute("aria-valuenow", String(n));
+  if (n === 4) renderResumen();
+  updateActionBar();
+  if (document.getElementById("scannerPanel").classList.contains("active")) window.scrollTo({ top: 0 });
+  if (!foco) return;
+  if (n === 1) focusScanner();
+  else if (n === 2) elements.scannerQty.focus({ preventScroll: true });
+}
+
+async function pasoSiguiente() {
+  // Al pasar de paso se quita el aviso rojo del paso anterior (ya está corregido).
+  if (state.paso === 2 && (await validarDatos())) { clearStatus(); irPaso(3); }
+  else if (state.paso === 3 && validarCalidad("scanner")) { clearStatus(); irPaso(4); }
+}
+
+async function pasoAtras() {
+  if (state.paso > 2) { irPaso(state.paso - 1); return; }
+  // Paso 2 → 1: se deja este producto (si se estaba corrigiendo un pendiente, se cancela la corrección).
+  if (state.editingId) { cancelEdit(); return; }
+  if (!(await confirmDiscard())) return;
+  resetProductForm();
+  state.selectedProduct = null;
+  applyQcControls(null);
+  elements.scannerResult.classList.add("hidden");
+  elements.scannerActions.classList.add("hidden");
+  elements.barcodeInput.value = "";
+  clearStatus();
+  irPaso(1);
+}
+
+// Paso 2: cantidad, lote y caducidad.
+async function validarDatos() {
+  if (!state.selectedProduct) return false;
+  const qtyInput = elements.scannerQty;
+  const loteInput = elements.scannerLote;
+  const caducidadInput = elements.scannerCaducidad;
+  const amount = Number(qtyInput.value);
+  if (!amount || amount <= 0) {
+    markInvalid(qtyInput, `Falta la cantidad que llega, en ${pluralUnit(state.selectedProduct.unidad_llega)} (mayor que 0).`);
+    return false;
+  }
+  if (amount > REGLAS.topeCantidad) {
+    markInvalid(qtyInput, `${fmtNum(amount)} ${pluralUnit(state.selectedProduct.unidad_llega)} pasa el tope de ${fmtNum(REGLAS.topeCantidad)}: revisa si está bien escrita.`);
+    return false;
+  }
+  // Lote y fecha de caducidad son obligatorios: cada entrada lleva su propio lote
+  // (clave del FIFO en despacho), no el producto genérico.
+  const lote = normalizarLote(loteInput.value);
+  loteInput.value = lote;
+  const fechaCaducidad = caducidadInput.value;
+  if (!lote) {
+    markInvalid(loteInput, "Falta el lote. Escríbelo tal como viene en la etiqueta.");
+    return false;
+  }
+  if (lote.length > REGLAS.loteMax) {
+    markInvalid(loteInput, `El lote tiene ${lote.length} caracteres; el máximo es ${REGLAS.loteMax}.`);
+    return false;
+  }
+  if (!REGLAS.lotePatron.test(lote)) {
+    markInvalid(loteInput, "El lote solo puede tener letras, números, guion (-), barra (/) y punto (.), sin espacios.");
+    return false;
+  }
+  if (!fechaCaducidad) {
+    markInvalid(caducidadInput, "Falta la fecha de caducidad.");
+    return false;
+  }
+  if (fechaCaducidad <= todayISO()) {
+    markInvalid(caducidadInput, `La caducidad (${fechaCaducidad}) ya pasó o es hoy: el producto está vencido.`);
+    return false;
+  }
+  const diasVence = daysUntil(fechaCaducidad);
+  if (diasVence < REGLAS.diasMinVencimiento && state.venceAceptado !== fechaCaducidad) {
+    const choice = await askDialog({
+      title: `Vence en ${diasVence} día(s)`,
+      text: `La caducidad es ${fechaCaducidad}: menos de ${REGLAS.diasMinVencimiento} días. Revisa la fecha de la etiqueta. Si está bien y se acepta el producto, regístralo igual.`,
+      actions: [
+        { label: "Corregir la fecha", value: "fix" },
+        { label: "Registrar igual", value: "ok", variant: "secondary" },
+      ],
+    });
+    if (choice !== "ok") { caducidadInput.focus(); return false; }
+    state.venceAceptado = fechaCaducidad; // no se vuelve a preguntar al guardar
+  }
+  return true;
+}
+
+// Paso 3: control de calidad, ligado al lote. Devuelve los datos de calidad o null.
+function validarCalidad(type = "scanner") {
+  const qc = readQc(type);
+  if (!qc.estado_qc) {
+    markInvalid(elements.scannerEstadoGroup, "Falta el estado de calidad: toca Aprobado, Cuarentena o Rechazado.");
+    return null;
+  }
+  if (qc.estado_qc !== QC_ESTADO_CONFIRMABLE && qc.motivo_qc.length < 3) {
+    markInvalid(qcEl(type, "MotivoQc"), qc.estado_qc === "rechazado" ? "Escribe o elige el motivo del rechazo." : "Escribe o elige el motivo de la cuarentena.");
+    return null;
+  }
+  const temp = qc.temperatura_recepcion;
+  if (temp !== null && (Number.isNaN(temp) || temp < REGLAS.tempMin || temp > REGLAS.tempMax)) {
+    markInvalid(qcEl(type, "TempRecepcion"), `La temperatura debe estar entre ${REGLAS.tempMin} y ${REGLAS.tempMax} °C.`);
+    return null;
+  }
+  if (qc.temperatura_ok && temp !== null && (temp < REGLAS.tempOkMin || temp > REGLAS.tempOkMax)) {
+    markInvalid(qcEl(type, "TempRecepcion"), `«Temperatura OK» está marcada pero la lectura es ${fmtNum(temp)} °C (aceptado: ${REGLAS.tempOkMin} a ${REGLAS.tempOkMax} °C).`);
+    return null;
+  }
+  // v3: los controles que aplican a la familia del producto son obligatorios (decisión de Mateo, 01-dic):
+  // la temperatura, en cualquier estado; los puntos, para aprobar.
+  const controles = controlesDe(state.selectedProduct.codigo_cyrano);
+  if (controles.puntos.includes("temperatura") && temp === null) {
+    markInvalid(qcEl(type, "TempRecepcion"), "Este producto lleva temperatura: escribe la temperatura de recepción en °C.");
+    return null;
+  }
+  if (qc.estado_qc === QC_ESTADO_CONFIRMABLE) {
+    const faltan = controles.puntos.filter((p) => !qcEl(type, QC_PUNTOS[p]).checked).map((p) => QC_NOMBRES[p]);
+    if (faltan.length) {
+      markInvalid(document.querySelector("#qcControles .qc-checks"), `Para aprobar, marca: ${faltan.join(", ")}. Si algo no está bien, deja el lote en cuarentena o recházalo.`);
+      return null;
+    }
+  }
+  return qc;
+}
+
+// Paso 4: resumen con «Cambiar» para volver al paso de cada dato.
+function renderResumen() {
+  const caja = document.getElementById("pasoResumen");
+  const p = state.selectedProduct;
+  if (!p) { caja.innerHTML = ""; return; }
+  const e = escapeHtml;
+  const amount = Number(elements.scannerQty.value) || 0;
+  const conv = convertQty(amount, p);
+  const fecha = elements.scannerCaducidad.value;
+  const [a, m, d] = fecha.split("-");
+  const qc = readQc("scanner");
+  const controles = controlesDe(p.codigo_cyrano).puntos;
+  const marcados = controles.filter((x) => qcEl("scanner", QC_PUNTOS[x]).checked).length;
+  const detalleQc = [
+    controles.length ? `${marcados} de ${controles.length} controles OK` : "",
+    qc.temperatura_recepcion !== null && !Number.isNaN(qc.temperatura_recepcion) ? `${fmtNum(qc.temperatura_recepcion)} °C` : "",
+    qc.motivo_qc ? `motivo: ${qc.motivo_qc}` : "",
+  ].filter(Boolean).join(" · ");
+  const fila = (etiqueta, valor, paso, extra = "") => `
+    <div class="resumen-fila">
+      <div><span class="resumen-etiqueta">${e(etiqueta)}</span><span class="resumen-valor">${valor}</span>${extra}</div>
+      <button type="button" class="link-button" data-ir-paso="${paso}" aria-label="Cambiar ${e(etiqueta.toLowerCase())}">Cambiar</button>
+    </div>`;
+  caja.innerHTML = `
+    <div class="resumen-card">
+      <p class="resumen-producto">${e(formatProducto(p.codigo_cyrano, p.nombre_producto))}</p>
+      ${state.editingId ? '<span class="editing-tag">Corrigiendo pendiente</span>' : ""}
+      ${fila("Cantidad", `${e(fmtNum(amount))} ${e(pluralUnit(p.unidad_llega, amount))} → ${e(fmtNum(conv))} ${e(unitText(p.unidad_planta))}`, 2)}
+      ${fila("Lote", e(elements.scannerLote.value), 2)}
+      ${fila("Caducidad", `${e(`${Number(d)}/${Number(m)}/${a}`)} · vence en ${e(fmtNum(daysUntil(fecha)))} días`, 2)}
+      ${fila("Calidad", e(detalleQc || "—"), 3, `<span class="resumen-insignia">${qcBadge(qc.estado_qc)}</span>`)}
+    </div>
+    <p class="panel-help">Al guardar, el producto queda en «Pendientes de confirmar» y vuelves al paso 1 para escanear el siguiente.</p>`;
+  caja.querySelectorAll("[data-ir-paso]").forEach((b) => b.addEventListener("click", () => irPaso(Number(b.dataset.irPaso))));
+}
+
 async function saveEntry(type) {
   if (!state.reception) {
     notify("Primero abre una recepción: proveedor, número de reporte y hora de recepción.", "error");
@@ -1744,90 +1923,16 @@ async function saveEntry(type) {
     return;
   }
 
+  // v3: la validación está separada por paso (datos y calidad); al guardar se revisa todo otra vez.
+  if (!(await validarDatos())) { irPaso(2, { foco: false }); return; }
+  const qc = validarCalidad(type);
+  if (!qc) { irPaso(3, { foco: false }); return; }
   const qtyInput = elements.scannerQty;
   const loteInput = elements.scannerLote;
   const caducidadInput = elements.scannerCaducidad;
   const amount = Number(qtyInput.value);
-  if (!amount || amount <= 0) {
-    markInvalid(qtyInput, `Falta la cantidad que llega, en ${pluralUnit(state.selectedProduct.unidad_llega)} (mayor que 0).`);
-    return;
-  }
-  if (amount > REGLAS.topeCantidad) {
-    markInvalid(qtyInput, `${fmtNum(amount)} ${pluralUnit(state.selectedProduct.unidad_llega)} pasa el tope de ${fmtNum(REGLAS.topeCantidad)}: revisa si está bien escrita.`);
-    return;
-  }
-
-  // Lote y fecha de caducidad son obligatorios: cada entrada lleva su propio lote
-  // (clave del FIFO en despacho), no el producto genérico.
-  const lote = normalizarLote(loteInput.value);
-  loteInput.value = lote;
+  const lote = loteInput.value;
   const fechaCaducidad = caducidadInput.value;
-  if (!lote) {
-    markInvalid(loteInput, "Falta el lote. Escríbelo tal como viene en la etiqueta.");
-    return;
-  }
-  if (lote.length > REGLAS.loteMax) {
-    markInvalid(loteInput, `El lote tiene ${lote.length} caracteres; el máximo es ${REGLAS.loteMax}.`);
-    return;
-  }
-  if (!REGLAS.lotePatron.test(lote)) {
-    markInvalid(loteInput, "El lote solo puede tener letras, números, guion (-), barra (/) y punto (.), sin espacios.");
-    return;
-  }
-  if (!fechaCaducidad) {
-    markInvalid(caducidadInput, "Falta la fecha de caducidad.");
-    return;
-  }
-  if (fechaCaducidad <= todayISO()) {
-    markInvalid(caducidadInput, `La caducidad (${fechaCaducidad}) ya pasó o es hoy: el producto está vencido.`);
-    return;
-  }
-  const diasVence = daysUntil(fechaCaducidad);
-  if (diasVence < REGLAS.diasMinVencimiento) {
-    const choice = await askDialog({
-      title: `Vence en ${diasVence} día(s)`,
-      text: `La caducidad es ${fechaCaducidad}: menos de ${REGLAS.diasMinVencimiento} días. Revisa la fecha de la etiqueta. Si está bien y se acepta el producto, regístralo igual.`,
-      actions: [
-        { label: "Corregir la fecha", value: "fix" },
-        { label: "Registrar igual", value: "ok", variant: "secondary" },
-      ],
-    });
-    if (choice !== "ok") { caducidadInput.focus(); return; }
-  }
-
-  // Control de calidad, ligado al lote. El estado es obligatorio.
-  const qc = readQc(type);
-  if (!qc.estado_qc) {
-    markInvalid(elements.scannerEstadoGroup, "Falta el estado de calidad: toca Aprobado, Cuarentena o Rechazado.");
-    return;
-  }
-  if (qc.estado_qc !== QC_ESTADO_CONFIRMABLE && qc.motivo_qc.length < 3) {
-    markInvalid(qcEl(type, "MotivoQc"), qc.estado_qc === "rechazado" ? "Escribe o elige el motivo del rechazo." : "Escribe o elige el motivo de la cuarentena.");
-    return;
-  }
-  const temp = qc.temperatura_recepcion;
-  if (temp !== null && (Number.isNaN(temp) || temp < REGLAS.tempMin || temp > REGLAS.tempMax)) {
-    markInvalid(qcEl(type, "TempRecepcion"), `La temperatura debe estar entre ${REGLAS.tempMin} y ${REGLAS.tempMax} °C.`);
-    return;
-  }
-  if (qc.temperatura_ok && temp !== null && (temp < REGLAS.tempOkMin || temp > REGLAS.tempOkMax)) {
-    markInvalid(qcEl(type, "TempRecepcion"), `«Temperatura OK» está marcada pero la lectura es ${fmtNum(temp)} °C (aceptado: ${REGLAS.tempOkMin} a ${REGLAS.tempOkMax} °C).`);
-    return;
-  }
-  // v3: los controles que aplican a la familia del producto son obligatorios (decisión de Mateo, 01-dic):
-  // la temperatura, en cualquier estado; los puntos, para aprobar.
-  const controles = controlesDe(state.selectedProduct.codigo_cyrano);
-  if (controles.puntos.includes("temperatura") && temp === null) {
-    markInvalid(qcEl(type, "TempRecepcion"), "Este producto lleva temperatura: escribe la temperatura de recepción en °C.");
-    return;
-  }
-  if (qc.estado_qc === QC_ESTADO_CONFIRMABLE) {
-    const faltan = controles.puntos.filter((p) => !qcEl(type, QC_PUNTOS[p]).checked).map((p) => QC_NOMBRES[p]);
-    if (faltan.length) {
-      markInvalid(document.querySelector("#qcControles .qc-checks"), `Para aprobar, marca: ${faltan.join(", ")}. Si algo no está bien, deja el lote en cuarentena o recházalo.`);
-      return;
-    }
-  }
 
   const editing = state.editingId;
   const pendingEntry = {
@@ -1882,9 +1987,9 @@ async function saveEntry(type) {
   elements.barcodeInput.value = "";
   state.selectedProduct = null;
   applyQcControls(null);
+  state.venceAceptado = null;
   await loadEntries();
-  updateActionBar();
-  focusScanner();
+  irPaso(1);
 }
 
 async function loadEntries() {
@@ -2065,9 +2170,9 @@ function editPending(entryId) {
   elements.scannerResult.insertAdjacentHTML("afterbegin", '<span class="editing-tag">Corrigiendo pendiente</span>');
   elements.scannerActions.classList.remove("hidden");
   revealCard(elements.scannerResult);
-  notify("Corrige lo que haga falta y toca «Guardar cambios». Se conserva la misma línea.", "info", { persist: true });
-  updateActionBar();
-  elements.scannerQty.focus({ preventScroll: true });
+  notify("Corrige lo que haga falta, avanza con «Siguiente» y toca «Guardar cambios». Se conserva la misma línea.", "info", { persist: true });
+  state.venceAceptado = entry.fecha_caducidad || null;
+  irPaso(2);
 }
 
 function exitEdit({ silent = false } = {}) {
@@ -2085,7 +2190,7 @@ function cancelEdit() {
   resetProductForm();
   exitEdit();
   clearStatus();
-  focusScanner();
+  irPaso(1);
 }
 
 async function restorePending(entry) {
@@ -2186,13 +2291,16 @@ function renderPendingCards() {
 function updateActionBar() {
   const onReceive = document.getElementById("scannerPanel").classList.contains("active");
   const pend = receptionPending().length;
-  const saving = Boolean(state.selectedProduct) && !elements.scannerActions.classList.contains("hidden");
+  // v3: en los pasos 2 y 3 «Atrás / Siguiente»; en el 4 «Atrás / Guardar producto»; en el 1, «Confirmar N».
+  const saving = Boolean(state.selectedProduct) && !elements.scannerActions.classList.contains("hidden") && state.paso >= 2;
   const show = Boolean(state.user && state.reception && onReceive && (saving || pend));
   elements.actionBar.classList.toggle("hidden", !show);
   document.body.classList.toggle("has-action-bar", show);
-  elements.saveScannerButton.classList.toggle("hidden", !saving);
+  document.getElementById("pasoAtras").classList.toggle("hidden", !saving);
+  document.getElementById("pasoSiguiente").classList.toggle("hidden", !(saving && state.paso < 4));
+  elements.saveScannerButton.classList.toggle("hidden", !(saving && state.paso === 4));
   elements.saveScannerButton.textContent = state.editingId ? "Guardar cambios" : "Guardar producto";
-  elements.cancelEditButton.classList.toggle("hidden", !(saving && state.editingId));
+  elements.cancelEditButton.classList.add("hidden");
   elements.confirmBarButton.classList.toggle("hidden", saving || !pend);
   elements.confirmBarButton.textContent = `Confirmar ${pend} ingreso(s)`;
 }
@@ -2634,6 +2742,8 @@ function attachEvents() {
     window.setTimeout(hideAutocomplete, 150);
   });
   elements.saveScannerButton.addEventListener("click", () => saveEntry("scanner"));
+  document.getElementById("pasoSiguiente").addEventListener("click", pasoSiguiente);
+  document.getElementById("pasoAtras").addEventListener("click", pasoAtras);
   elements.confirmBarButton.addEventListener("click", bulkSave);
   elements.cancelEditButton.addEventListener("click", cancelEdit);
   elements.scannerCaducidad.addEventListener("input", updateCaducidadHint);

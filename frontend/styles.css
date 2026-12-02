@@ -1701,3 +1701,54 @@ body.logged-in .action-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bot
 .admin-rango { margin-top: 0.25rem; }
 #adminRangoAviso { margin: 0.5rem 0 0; }
 #adminRangoAviso[hidden] { display: none; }
+
+/* ==========================================================================
+   v3 · Recibir paso a paso (stepper) y recepción abierta sin menú de abajo
+   ========================================================================== */
+.paso-cabecera, .reception-strip, .paso-resumen { display: none; }
+body.recepcion-abierta .paso-cabecera { display: block; margin: 0 0 0.75rem; }
+.paso-barra { height: 4px; border-radius: 999px; background: #e3e9f5; overflow: hidden; }
+.paso-barra span { display: block; height: 100%; width: 25%; background: #14213d; border-radius: 999px; transition: width 0.25s ease; }
+.paso-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; }
+.paso-fila h2 { margin: 0; font-size: 1.17rem; color: #14213d; }
+#pasoNumero { font-size: 0.875rem; color: #4a5368; white-space: nowrap; }
+
+/* Pasos 2 a 4: franja corta de la recepción; se ocultan la tarjeta grande, el escaneo y los pendientes */
+body.recepcion-abierta:not([data-paso="1"]) .reception-strip {
+  display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem;
+  padding: 0.375rem 0.625rem; background: #f4fbf5; border: 1px solid #1e7b34; border-radius: 10px;
+}
+.reception-strip strong { font-size: 0.875rem; color: #14213d; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.recepcion-abierta:not([data-paso="1"]) #receptionCard,
+body.recepcion-abierta:not([data-paso="1"]) .scan-row,
+body.recepcion-abierta:not([data-paso="1"]) .need-reception,
+body.recepcion-abierta:not([data-paso="1"]) #pendingSection { display: none !important; }
+body.recepcion-abierta[data-paso="1"] #scannerActions { display: none !important; }
+body.recepcion-abierta[data-paso="2"] #scannerActions .qc-section { display: none; }
+body.recepcion-abierta[data-paso="3"] #pasoDatos { display: none; }
+body.recepcion-abierta[data-paso="3"] #scannerActions .qc-section { margin-top: 0; }
+body.recepcion-abierta[data-paso="4"] #scannerActions,
+body.recepcion-abierta[data-paso="4"] #scannerResult { display: none !important; }
+body.recepcion-abierta[data-paso="4"] .paso-resumen { display: block; }
+
+/* Paso 4: resumen */
+.resumen-card { border: 1px solid #dfe6f5; border-radius: 12px; padding: 0.75rem; background: #fbfcff; }
+.resumen-producto { margin: 0 0 0.25rem; font-weight: 700; font-size: 1rem; color: #14213d; }
+.resumen-fila { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0 0.25rem; border-top: 1px solid #e3e9f5; margin-top: 0.375rem; }
+.resumen-fila > div { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
+.resumen-etiqueta { font-size: 0.8125rem; color: #4a5368; }
+.resumen-valor { font-size: 1rem; color: #14213d; overflow-wrap: anywhere; }
+.resumen-insignia { margin-top: 0.25rem; }
+.resumen-fila .link-button { margin: 0; padding: 0 0.25rem; min-height: 2.25rem; flex-shrink: 0; }
+.paso-resumen .panel-help { margin: 0.75rem 0 0; }
+
+/* Barra de abajo en los pasos: «Atrás» angosto y la acción principal ancha */
+.action-row #pasoAtras { flex: 0 0 6.5rem; }
+
+/* Recepción abierta: sin menú de abajo (no se cambia de pestaña hasta cerrar la recepción) */
+body.recepcion-abierta .tabs.bottom-nav { display: none; }
+body.recepcion-abierta.logged-in .action-bar { bottom: 0; padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+body.recepcion-abierta.logged-in .app-shell { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+body.recepcion-abierta.logged-in.has-action-bar .app-shell { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+.resumen-fila > div { flex: 1; }
+.resumen-fila .link-button { width: auto; }

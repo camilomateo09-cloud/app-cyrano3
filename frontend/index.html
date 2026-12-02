@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icono-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261202-v3q" />
+    <link rel="stylesheet" href="/styles.css?v=20261202-v3r" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -110,6 +110,12 @@
         </nav>
 
         <section id="scannerPanel" class="panel active">
+          <!-- v3: con la recepción abierta, cada producto va paso a paso (diseño de Penpot «Propuesta · Stepper Recibir»):
+               1 Escanear producto → 2 Datos → 3 Calidad → 4 Revisar y guardar. Barra fina de avance + nombre del paso + «1/4». -->
+          <div id="pasoCabecera" class="paso-cabecera" aria-live="polite">
+            <div class="paso-barra" role="progressbar" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1" aria-label="Avance del producto"><span id="pasoAvance"></span></div>
+            <div class="paso-fila"><h2 id="pasoTitulo">Escanear producto</h2><span id="pasoNumero">1/4</span></div>
+          </div>
           <!-- v3: la recepción va dentro de «Recibir», debajo de las pestañas. P02: la recepción (entrega del proveedor) es la unidad de trabajo. -->
           <section id="receptionCard" class="card reception-card">
             <div id="receptionNew">
@@ -148,6 +154,8 @@
             </div>
           </section>
 
+          <!-- v3: en los pasos 2 a 4 la recepción se ve como una franja corta (proveedor y reporte). -->
+          <div id="receptionStrip" class="reception-strip"><span class="reception-tag">Abierta</span><strong id="recStripText"></strong></div>
           <p class="need-reception">Al tocar «Abrir recepción» se activa el escaneo de productos.</p>
           <!-- P04 / U9: un solo campo para escanear o buscar por nombre (antes dos formularios). -->
           <div class="scan-row">
@@ -162,6 +170,7 @@
           <div id="scannerResult" class="result-card hidden"></div>
 
           <div id="scannerActions" class="product-form hidden">
+            <div id="pasoDatos">
             <p class="required-note">* obligatorio · toca un campo para ver una ayuda corta.</p>
             <div class="form-grid">
               <div>
@@ -181,6 +190,7 @@
             <label for="scannerCaducidad">Caducidad *</label>
             <input id="scannerCaducidad" type="date" aria-required="true" />
             <p id="scannerCadHint" class="field-hint" aria-live="polite"></p>
+            </div>
 
             <!-- Control de calidad ligado al lote: estado obligatorio en un toque; el resto, opcional y plegado. -->
             <div class="qc-section">
@@ -238,6 +248,9 @@
               </details>
             </div>
           </div>
+
+          <!-- v3: paso 4, resumen del producto antes de guardarlo. -->
+          <section id="pasoResumen" class="paso-resumen"></section>
 
           <!-- P04 / U8: los pendientes de la recepción, en la misma pantalla. -->
           <section id="pendingSection" class="pending-section hidden">
@@ -381,6 +394,8 @@
     <div id="actionBar" class="action-bar hidden">
       <div class="action-row">
         <button id="cancelEditButton" type="button" class="btn-outline hidden">Cancelar</button>
+        <button id="pasoAtras" type="button" class="btn-outline hidden">Atrás</button>
+        <button id="pasoSiguiente" type="button" class="btn-primary hidden">Siguiente</button>
         <button id="saveScannerButton" type="button" class="btn-primary">Guardar producto</button>
       </div>
       <button id="confirmBarButton" type="button" class="btn-primary hidden">Confirmar ingresos</button>
@@ -414,7 +429,7 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261202-v3q"></script>
-    <script src="/admin.js?v=20261202-v3q"></script>
+    <script src="/app.js?v=20261202-v3r"></script>
+    <script src="/admin.js?v=20261202-v3r"></script>
   </body>
 </html>
