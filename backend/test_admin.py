@@ -170,12 +170,33 @@ def test_ingresos_por_persona_y_detalle():
         )
     conn.commit()
     conn.close()
-    r = client.get("/api/admin/personas", params={"fecha": hoy}, headers=H_ADMIN)
+    r = client.get("/api/admin/personas", params={"desde": hoy, "hasta": hoy}, headers=H_ADMIN)
     assert r.status_code == 200, r.text
     datos = r.json()
     assert datos["ingresos"] == 3 and [p["usuario"] for p in datos["personas"]] == ["Jose", "Janet"]
     assert datos["personas"][0]["ingresos"] == 2 and datos["personas"][0]["cuarentena"] == 1
-    d = client.get("/api/admin/personas/Jose", params={"fecha": hoy}, headers=H_ADMIN).json()
+    d = client.get("/api/admin/personas/Jose", params={"desde": hoy, "hasta": hoy}, headers=H_ADMIN).json()
     assert d["totales"] == {"ingresos": 2, "aprobados": 1, "cuarentena": 1, "rechazados": 0, "anulados": 0}
     assert d["recepciones"][0]["proveedor"] == "HAYFI S.A" and len(d["recepciones"][0]["ingresos"]) == 2
-    assert client.get("/api/admin/personas", params={"fecha": "2020-02-30"}, headers=H_ADMIN).status_code == 422
+    assert client.get("/api/admin/personas", params={"desde": "2020-02-30"}, headers=H_ADMIN).status_code == 422
+
+
+def test_ingresos_por_persona_en_un_rango_de_fechas():
+    conn = get_connection()
+    pid = conn.execute("SELECT id FROM productos WHERE codigo_cyrano = 'CAR017' LIMIT 1").fetchone()[0]
+    for creado, usuario in (("2026-11-28T09:00:00-05:00", "Jose"), ("2026-11-30T10:00:00-05:00", "Jose"),
+                            ("2026-12-01T11:00:00-05:00", "Janet"), ("2026-12-05T08:00:00-05:00", "Jose")):
+        conn.execute(
+            """INSERT INTO ingresos (producto_id, nombre_producto, codigo_cyrano, cantidad_ingresada, unidad_llega, cantidad_convertida,
+               unidad_planta, lote, fecha_caducidad, estado_qc, usuario_nombre, created_at)
+               VALUES (?, 'JAMON SERRANO 100 GR MPR', 'CAR017', 1, 'unidad', 0.1, 'kg', 'L-1', '2027-05-31', 'aprobado', ?, ?)""",
+            (pid, usuario, creado),
+        )
+    conn.commit()
+    conn.close()
+    d = client.get("/api/admin/personas", params={"desde": "2026-11-28", "hasta": "2026-12-01"}, headers=H_ADMIN).json()
+    assert d["ingresos"] == 3 and {p["usuario"]: (p["ingresos"], p["dias"]) for p in d["personas"]} == {"Jose": (2, 2), "Janet": (1, 1)}
+    det = client.get("/api/admin/personas/Jose", params={"desde": "2026-11-28", "hasta": "2026-12-01"}, headers=H_ADMIN).json()
+    assert det["totales"]["ingresos"] == 2 and [g["fecha"] for g in det["recepciones"]] == ["2026-11-28", "2026-11-30"]
+    r = client.get("/api/admin/personas", params={"desde": "2026-12-05", "hasta": "2026-12-01"}, headers=H_ADMIN)
+    assert r.status_code == 422 and "anterior" in r.json()["detail"]

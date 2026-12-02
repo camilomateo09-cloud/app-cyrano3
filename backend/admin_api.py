@@ -47,6 +47,16 @@ def _fecha(fecha: str | None) -> str:
         raise HTTPException(status_code=422, detail="La fecha no es válida (usa AAAA-MM-DD)")
 
 
+def _rango(desde: str | None, hasta: str | None) -> tuple[str, str]:
+    """v3: Ingresos por persona va por rango de fechas (desde–hasta, ambos incluidos)."""
+    d, h = _fecha(desde), _fecha(hasta or desde)
+    if h < d:
+        raise HTTPException(status_code=422, detail="La fecha «hasta» no puede ser anterior a «desde»")
+    if (date.fromisoformat(h) - date.fromisoformat(d)).days > 366:
+        raise HTTPException(status_code=422, detail="El rango es de máximo un año")
+    return d, h
+
+
 USUARIO_SQL = "COALESCE(NULLIF(i.usuario_nombre, ''), s.usuario_nombre, '')"
 
 
@@ -71,8 +81,8 @@ def admin_inicio() -> dict[str, Any]:
 
 # ---------- Ingresos por persona ----------
 @router.get("/personas")
-def ingresos_por_persona(fecha: str | None = Query(default=None)) -> dict[str, Any]:
-    dia = _fecha(fecha)
+def ingresos_por_persona(desde: str | None = Query(default=None), hasta: str | None = Query(default=None)) -> dict[str, Any]:
+    desde, hasta = _rango(desde, hasta)
     conn = get_connection()
     try:
         filas = conn.execute(
@@ -82,28 +92,30 @@ def ingresos_por_persona(fecha: str | None = Query(default=None)) -> dict[str, A
                    SUM(CASE WHEN i.estado_registro = 'vigente' AND i.estado_qc = 'cuarentena' THEN 1 ELSE 0 END) AS cuarentena,
                    SUM(CASE WHEN i.estado_registro = 'vigente' AND i.estado_qc = 'rechazado' THEN 1 ELSE 0 END) AS rechazados,
                    SUM(CASE WHEN i.estado_registro = 'anulado' THEN 1 ELSE 0 END) AS anulados,
+                   COUNT(DISTINCT CASE WHEN i.estado_registro = 'vigente' THEN substr(i.created_at, 1, 10) END) AS dias,
                    MAX(i.created_at) AS ultima
             FROM ingresos i
             LEFT JOIN sesiones s ON s.session_id = i.session_id
-            WHERE substr(i.created_at, 1, 10) = ?
+            WHERE substr(i.created_at, 1, 10) BETWEEN ? AND ?
             GROUP BY usuario
             ORDER BY ingresos DESC, usuario
             """,
-            (dia,),
+            (desde, hasta),
         ).fetchall()
     finally:
         conn.close()
     personas = [dict(f) for f in filas if f["usuario"]]
     return {
-        "fecha": dia,
+        "desde": desde,
+        "hasta": hasta,
         "ingresos": sum(p["ingresos"] for p in personas),
         "personas": personas,
     }
 
 
 @router.get("/personas/{usuario}")
-def ingresos_de_persona(usuario: str, fecha: str | None = Query(default=None)) -> dict[str, Any]:
-    dia = _fecha(fecha)
+def ingresos_de_persona(usuario: str, desde: str | None = Query(default=None), hasta: str | None = Query(default=None)) -> dict[str, Any]:
+    desde, hasta = _rango(desde, hasta)
     conn = get_connection()
     try:
         filas = conn.execute(
@@ -115,16 +127,17 @@ def ingresos_de_persona(usuario: str, fecha: str | None = Query(default=None)) -
             FROM ingresos i
             LEFT JOIN sesiones s ON s.session_id = i.session_id
             LEFT JOIN recepciones r ON r.id = i.recepcion_id
-            WHERE {USUARIO_SQL} = ? AND substr(i.created_at, 1, 10) = ?
+            WHERE {USUARIO_SQL} = ? AND substr(i.created_at, 1, 10) BETWEEN ? AND ?
             ORDER BY COALESCE(r.hora_llegada, i.created_at), i.id
             """,
-            (usuario, dia),
+            (usuario, desde, hasta),
         ).fetchall()
     finally:
         conn.close()
     grupos: dict[Any, dict[str, Any]] = {}
     for f in filas:
-        clave = f["recepcion_id"] or 0
+        # Sin recepción (datos viejos): se agrupan por día para que no se mezclen fechas.
+        clave = f["recepcion_id"] or f"sin-{f['created_at'][:10]}"
         if clave not in grupos:
             grupos[clave] = {
                 "recepcion_id": f["recepcion_id"],
@@ -132,13 +145,15 @@ def ingresos_de_persona(usuario: str, fecha: str | None = Query(default=None)) -
                 "documento_tipo": f["documento_tipo"],
                 "documento_numero": f["documento_numero"],
                 "hora_llegada": f["hora_llegada"],
+                "fecha": (f["hora_llegada"] or f["created_at"])[:10],
                 "ingresos": [],
             }
         grupos[clave]["ingresos"].append({k: f[k] for k in f.keys() if k not in ("proveedor", "documento_tipo", "documento_numero", "hora_llegada")})
     vigentes = [f for f in filas if f["estado_registro"] == "vigente"]
     return {
         "usuario": usuario,
-        "fecha": dia,
+        "desde": desde,
+        "hasta": hasta,
         "totales": {
             "ingresos": len(vigentes),
             "aprobados": sum(1 for f in vigentes if f["estado_qc"] == "aprobado"),

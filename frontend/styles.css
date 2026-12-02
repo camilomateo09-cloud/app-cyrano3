@@ -1698,3 +1698,6 @@ body.logged-in .action-bar { bottom: calc(var(--nav-h) + env(safe-area-inset-bot
 .catalogo-detalle { margin-top: 1rem; border: 1px solid #dfe6f5; border-radius: 12px; padding: 0.5rem 0.75rem; }
 .catalogo-detalle summary { font-weight: 700; cursor: pointer; min-height: 2.25rem; display: flex; align-items: center; }
 #archivosUsuarios { margin-top: 0.75rem; }
+.admin-rango { margin-top: 0.25rem; }
+#adminRangoAviso { margin: 0.5rem 0 0; }
+#adminRangoAviso[hidden] { display: none; }

@@ -73,23 +73,44 @@
     return pares.map(([n, t]) => `<div class="dato-dia"><strong>${e(n)}</strong><span>${e(t)}</span></div>`).join("");
   }
 
+  // v3: rango de fechas (desde–hasta). Por defecto, hoy.
+  function rango() {
+    if (!$("adminDesde").value) $("adminDesde").value = todayISO();
+    if (!$("adminHasta").value) $("adminHasta").value = $("adminDesde").value;
+    return { desde: $("adminDesde").value, hasta: $("adminHasta").value };
+  }
+  function textoRango({ desde, hasta }) {
+    return desde === hasta ? `el ${fechaCorta(desde)}` : `del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`;
+  }
+  const queryRango = ({ desde, hasta }) => `desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`;
+
   async function cargarPersonas() {
-    if (!$("adminDia").value) $("adminDia").value = todayISO();
-    const dia = $("adminDia").value;
+    const r = rango();
+    const aviso = $("adminRangoAviso");
     const lista = $("adminPersonasLista");
-    lista.innerHTML = '<li class="labels-empty">Cargando…</li>';
-    const d = await pedir(`/api/admin/personas?fecha=${encodeURIComponent(dia)}`);
-    $("adminPersonasDatos").innerHTML = datosHtml([[fmtNum(d.ingresos), "Ingresos"], [fmtNum(d.personas.length), "Personas"]]);
-    if (!d.personas.length) {
-      lista.innerHTML = `<li class="labels-empty">Nadie registró ingresos el ${e(fechaCorta(dia))}.</li>`;
+    if (r.hasta < r.desde) {
+      aviso.textContent = "La fecha «hasta» no puede ser anterior a «desde».";
+      aviso.hidden = false;
+      $("adminHasta").classList.add("invalid");
       return;
     }
+    aviso.hidden = true;
+    $("adminHasta").classList.remove("invalid");
+    lista.innerHTML = '<li class="labels-empty">Cargando…</li>';
+    const d = await pedir(`/api/admin/personas?${queryRango(r)}`);
+    $("adminPersonasDatos").innerHTML = datosHtml([[fmtNum(d.ingresos), "Ingresos"], [fmtNum(d.personas.length), "Personas"]]);
+    if (!d.personas.length) {
+      lista.innerHTML = `<li class="labels-empty">Nadie registró ingresos ${e(textoRango(r))}.</li>`;
+      return;
+    }
+    const varios = r.desde !== r.hasta;
     lista.innerHTML = d.personas.map((p) => {
       const partes = [`${fmtNum(p.ingresos)} ${p.ingresos === 1 ? "ingreso" : "ingresos"}`];
       if (p.cuarentena) partes.push(`${fmtNum(p.cuarentena)} en cuarentena`);
       if (p.rechazados) partes.push(`${fmtNum(p.rechazados)} rechazado(s)`);
       if (p.anulados) partes.push(`${fmtNum(p.anulados)} anulado(s)`);
-      if (p.ultima) partes.push(`última ${hhmm(p.ultima)}`);
+      if (varios && p.dias > 1) partes.push(`en ${fmtNum(p.dias)} días`);
+      if (p.ultima) partes.push(`última ${varios ? `${fechaCorta(p.ultima).replace(/\/\d{4}$/, "")} ` : ""}${hhmm(p.ultima)}`);
       return `
         <li><button type="button" class="fila-lista" data-persona="${e(p.usuario)}">
           <span class="fila-inicial" aria-hidden="true">${e(p.usuario.charAt(0).toUpperCase())}</span>
@@ -101,22 +122,28 @@
   }
 
   async function cargarPersona(usuario) {
-    const dia = $("adminDia").value || todayISO();
-    $("adminPersonaTitulo").textContent = `${usuario} · ${fechaCorta(dia)}`;
+    const r = rango();
+    const varios = r.desde !== r.hasta;
+    $("adminPersonaTitulo").textContent = varios
+      ? `${usuario} · ${fechaCorta(r.desde).replace(/\/\d{4}$/, "")} al ${fechaCorta(r.hasta)}`
+      : `${usuario} · ${fechaCorta(r.desde)}`;
     const cuerpo = $("adminPersonaLista");
     cuerpo.innerHTML = '<p class="labels-empty">Cargando…</p>';
-    const d = await pedir(`/api/admin/personas/${encodeURIComponent(usuario)}?fecha=${encodeURIComponent(dia)}`);
+    const d = await pedir(`/api/admin/personas/${encodeURIComponent(usuario)}?${queryRango(r)}`);
     const t = d.totales;
     $("adminPersonaDatos").innerHTML = datosHtml([[fmtNum(t.ingresos), "Ingresos"], [fmtNum(t.aprobados), "Aprobados"], [fmtNum(t.cuarentena), "Cuarentena"]]);
     if (!d.recepciones.length) {
-      cuerpo.innerHTML = '<p class="labels-empty">Sin ingresos este día.</p>';
+      cuerpo.innerHTML = `<p class="labels-empty">Sin ingresos ${e(textoRango(r))}.</p>`;
       return;
     }
-    cuerpo.innerHTML = d.recepciones.map((r) => `
-      <p class="admin-seccion">${r.recepcion_id
-        ? `Recepción ${e(r.proveedor)} · reporte ${e(r.documento_numero)} · ${e(hhmm(r.hora_llegada))}`
-        : "Sin recepción"}</p>
-      <ul class="admin-lista">${r.ingresos.map(tarjetaIngreso).join("")}</ul>`).join("");
+    cuerpo.innerHTML = d.recepciones.map((g) => {
+      const cuando = varios ? `${fechaCorta(g.fecha)} ` : "";
+      return `
+      <p class="admin-seccion">${g.recepcion_id
+        ? `Recepción ${e(g.proveedor)} · reporte ${e(g.documento_numero)} · ${e(cuando)}${e(hhmm(g.hora_llegada))}`
+        : `Sin recepción${varios ? ` · ${e(fechaCorta(g.fecha))}` : ""}`}</p>
+      <ul class="admin-lista">${g.ingresos.map(tarjetaIngreso).join("")}</ul>`;
+    }).join("");
     cuerpo.querySelectorAll("[data-anular]").forEach((b) => b.addEventListener("click", () => anular(Number(b.dataset.anular), b.dataset.desc)));
   }
 
@@ -333,7 +360,11 @@
 
   // ---------- Eventos ----------
   document.querySelectorAll("[data-admin-ir]").forEach((b) => b.addEventListener("click", () => ir(b.dataset.adminIr)));
-  $("adminDia").addEventListener("change", () => cargarPersonas().catch((error) => notify(error.message, "error")));
+  ["adminDesde", "adminHasta"].forEach((id) => $(id).addEventListener("change", () => {
+    // Si «desde» queda después de «hasta», «hasta» lo sigue (lo más común es mover solo «desde»).
+    if (id === "adminDesde" && $("adminHasta").value && $("adminHasta").value < $("adminDesde").value) $("adminHasta").value = $("adminDesde").value;
+    cargarPersonas().catch((error) => notify(error.message, "error"));
+  }));
   $("refreshAdminButton").addEventListener("click", recargarCatalogo);
 
   window.Admin = {

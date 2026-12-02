@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icono-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=20261202-v3p" />
+    <link rel="stylesheet" href="/styles.css?v=20261202-v3q" />
     <!-- P14: librería de códigos de barras guardada en la app (antes se descargaba de internet). -->
     <script src="/vendor/JsBarcode.all.min.js"></script>
   </head>
@@ -321,8 +321,17 @@
             </button>
             <h2>Ingresos por persona</h2>
           </div>
-            <label for="adminDia">Día</label>
-            <input id="adminDia" type="date" />
+            <div class="export-row admin-rango">
+              <div>
+                <label for="adminDesde">Desde</label>
+                <input id="adminDesde" type="date" />
+              </div>
+              <div>
+                <label for="adminHasta">Hasta</label>
+                <input id="adminHasta" type="date" />
+              </div>
+            </div>
+            <p id="adminRangoAviso" class="message error" role="alert" hidden></p>
             <div id="adminPersonasDatos" class="admin-datos"></div>
             <p class="admin-seccion">Toca una persona para ver sus ingresos</p>
             <ul id="adminPersonasLista" class="admin-lista"></ul>
@@ -405,7 +414,7 @@
     </dialog>
 
     <script src="/offline.js?v=20261124-p15"></script>
-    <script src="/app.js?v=20261202-v3p"></script>
-    <script src="/admin.js?v=20261202-v3p"></script>
+    <script src="/app.js?v=20261202-v3q"></script>
+    <script src="/admin.js?v=20261202-v3q"></script>
   </body>
 </html>
